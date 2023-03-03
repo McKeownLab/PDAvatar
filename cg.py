@@ -2,6 +2,7 @@ from pathlib import Path
 import torch
 from torch import nn
 import os
+from tqdm import tqdm
 
 import numpy as np
 import pandas as pd
@@ -261,7 +262,7 @@ def COSCIGAN(n_groups,
 
     ##
 
-    for epoch in range(num_epochs):
+    for epoch in tqdm(range(num_epochs)):
         for n, (signals, ID) in enumerate(train_loader):
             signals = signals.to(device)
             n_signals = len(signals)

@@ -1,4 +1,5 @@
 from pathlib import Path
+from glob import glob
 import math
 
 import numpy as np
@@ -48,19 +49,31 @@ def get_joint_ts(fname, joints, n_time_steps):
             joint_ts_dic[joint].append(np.concatenate(chunk_joint))
     return joint_ts_dic
 
-def create_file4CS(fname, joints, n_time_steps, save_name):
-    """Creates a file to run COSCI-GAN"""
+def get_list4CS(fname, joints, n_time_steps):
+    """Creates a list to run COSCI-GAN"""
     jt_ts1 = get_joint_ts(fname, joints, n_time_steps)
     # Concatenate all joints
     list4CS = jt_ts1[joints[0]]
     for joint in joints[1:]:
         #print(f'len()')
         list4CS = [np.concatenate((i,j)) for i,j in zip(list4CS, jt_ts1[joint])]
+    #list4CS = np.vstack(list4CS)
+    return list4CS
+
+def create_file4CS(files, joints, n_time_steps, save_name):
+    """Creates a file to run COSCI-GAN"""
+    list4CS = [get_list4CS(fname, joints, n_time_steps) for fname in files]
     list4CS = np.vstack(list4CS)
+    print(list4CS.shape)
+
     # Not the most elegant choice...
     pd.DataFrame(list4CS).to_csv(save_name, header=None, index=None)
     print(f'File for COSCI-GAN saved as {save_name}')
 
 
 if __name__ == "__main__":
-    create_file4CS("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
+    #create_file4CS("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
+    #files = ("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", "../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy")
+    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
+    #print(files)
+    create_file4CS(files, ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
