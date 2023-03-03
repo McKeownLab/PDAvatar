@@ -1,0 +1,66 @@
+from pathlib import Path
+import math
+
+import numpy as np
+import pandas as pd
+
+# TODO do all
+#0: pelvis
+#1: right hip
+#2:right knee
+#3: right ankle
+#4:left hip
+#5: left knee
+#6:left ankle
+#7:neck
+#8:head
+#9: right shoulder
+#10: right elbow
+#11:right hand
+#12:left shoulder
+#13: left elbow
+#14: left hand(base)
+JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
+            'right_ankle' : 3, 'left_hip' : 4, 'left_knee': 5}
+
+
+def get_joint_ts(fname, joints, n_time_steps):
+    """Returns a dataframe in the format expected by cosci-gan"""
+    s3d = np.load(fname)
+    ts3D = [(s3d[:, i, 0], s3d[:, i, 1],  s3d[:, i, 2]) for i in range(s3d.shape[1])]
+    dic4df = {} # Will contain [joint_axis][time series]
+    for joint in joints:
+        for ax in range(3):
+            dic4df[f'{joint}_{ax}'] = ts3D[JOINT_IDS[joint]][ax]
+    df_joints_TS = pd.DataFrame(dic4df)
+    
+    # Split the time series into chunks of size n_time_steps
+    n_chunks = math.floor(len(df_joints_TS) / n_time_steps)
+
+    joint_ts_dic = {} # format [joint][list of chunk3D_flatten]
+    # Where chunk3D_flatten is the chunks of each axis appended, i.e. size is 3*n_time_steps
+    for joint in joints:
+        joint_ts_dic[joint] = []
+    for i in range(n_chunks):
+        chunk_df = df_joints_TS.iloc[i*n_time_steps:(i+1)*n_time_steps]
+        for joint in joints:
+            chunk_joint = [chunk_df[f'{joint}_{ax}'] for ax in range(3)]
+            joint_ts_dic[joint].append(np.concatenate(chunk_joint))
+    return joint_ts_dic
+
+def create_file4CS(fname, joints, n_time_steps, save_name):
+    """Creates a file to run COSCI-GAN"""
+    jt_ts1 = get_joint_ts(fname, joints, n_time_steps)
+    # Concatenate all joints
+    list4CS = jt_ts1[joints[0]]
+    for joint in joints[1:]:
+        #print(f'len()')
+        list4CS = [np.concatenate((i,j)) for i,j in zip(list4CS, jt_ts1[joint])]
+    list4CS = np.vstack(list4CS)
+    # Not the most elegant choice...
+    pd.DataFrame(list4CS).to_csv(save_name, header=None, index=None)
+    print(f'File for COSCI-GAN saved as {save_name}')
+
+
+if __name__ == "__main__":
+    create_file4CS("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
