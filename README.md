@@ -1,6 +1,10 @@
 # parkinson_avatar
 Generating avatar with parkinson-related movements
 
+## Environment
+* pytorch
+* pycatch22 (install with `conda install -c conda-forge pycatch22`)
+
 ## Data
 
 ### raw data

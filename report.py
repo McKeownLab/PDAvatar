@@ -1,0 +1,127 @@
+import torch
+from copy import deepcopy
+import matplotlib.pyplot as plt
+import seaborn as sns
+import random
+
+import pandas as pd
+import pycatch22
+
+from cg import LSTMGenerator
+
+
+def plot_reals(df, n_groups, n_time_steps, save_dir, y_lim=(-1, 1)):
+    nrows, ncols = 3,3
+    fig, axs = plt.subplots(nrows, ncols, figsize=(9, 9))
+    for row in range(nrows):
+        for col in range(ncols):
+            real_sample = random.randint(0, len(df) -1)
+            for i in range(n_groups):
+                axs[row, col].plot(df.iloc[real_sample, i*n_time_steps:(i+1)*n_time_steps].values, label=f'ch{i + 1}')
+            axs[row, col].set_ylim(y_lim)
+            axs[row, col].grid()
+            axs[row, col].text(0.1, 0.8, f'Real Sample # {real_sample}')
+    fig.savefig(f'{save_dir}/real_samples.png')
+
+
+def plot_fakes(generated_samples_coscigan, n_groups, save_dir, y_lim = (-1, 1)):
+    """plotting multiple fake samples"""
+    nrows, ncols = 3,3
+    fig, axs = plt.subplots(nrows, ncols, figsize=(9, 9))
+    for row in range(nrows):
+        for col in range(ncols):
+            fake_sample = random.randint(0, generated_samples_coscigan[0].shape[0])
+            for ch in range(n_groups): 
+                axs[row, col].plot(generated_samples_coscigan[ch][fake_sample, :], label=f'Channel {ch + 1}')
+            axs[row, col].set_ylim(y_lim)
+            axs[row, col].grid()
+            axs[row, col].text(0.1, 0.8, f'Fake Sample # {fake_sample}')
+    fig.savefig(f'{save_dir}/fake_samples.png')
+
+def get_catch22_corr_fake(generated_samples_coscigan, ch1, ch2):
+    ch1s = generated_samples_coscigan[ch1]
+    ch2s = generated_samples_coscigan[ch2]
+    df1 = pd.DataFrame(ch1s).apply(lambda x : pycatch22.catch22_all(x)['values'], axis=1, result_type='expand')
+    df2 = pd.DataFrame(ch2s).apply(lambda x : pycatch22.catch22_all(x)['values'], axis=1, result_type='expand')
+    corr = pd.concat([df1, df2], axis=1).corr()
+    return corr.iloc[:22, 22:]
+
+def plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir):
+    # TODO : do for each pair of channel
+    ch1 = 0
+    ch2 = 1
+    corr_fake_01 = get_catch22_corr_fake(generated_samples_coscigan, ch1, ch2)
+    fig = plt.figure()
+    sns.heatmap(corr_fake_01,vmin=-1, vmax=1, annot=False)
+    _ = plt.title(f"Catch22 fake CH{ch1} vs CH{ch2}")
+    plt.savefig(f'{save_dir}/catch22_fake_CH{ch1}vsCH{ch2}.png')
+
+def get_catch22_corr_real(df, ch1, ch2, n_time_steps):
+    """Correlation of ch1 and ch2 for the given dataframe"""
+    df1 = df.iloc[:,ch1*n_time_steps:(ch1+1)*n_time_steps].apply(lambda x : pycatch22.catch22_all(x)['values'], axis=1, result_type='expand')
+    df2 = df.iloc[:,ch2*n_time_steps:(ch2+1)*n_time_steps].apply(lambda x : pycatch22.catch22_all(x)['values'], axis=1, result_type='expand')
+    corr = pd.concat([df1, df2], axis=1).corr()
+    return corr.iloc[:22, 22:]
+
+def plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir):
+    # TODO : do for each pair of channel
+    ch1 = 0
+    ch2 = 1
+    corr_real_01 = get_catch22_corr_real(df, 0, 1, n_time_steps)
+    fig = plt.figure()
+    sns.heatmap(corr_real_01,vmin=-1, vmax=1, annot=False)
+    _ = plt.title(f"Catch22 real CH{ch1} vs CH{ch2}")
+    plt.savefig(f'{save_dir}/catch22_real_CH{ch1}vsCH{ch2}.png')
+
+
+def get_generators(models_directory, model_basename, noise_len, n_time_steps, n_groups):
+    generator_coscigan = {}
+
+    for i in range(n_groups):
+        generator_coscigan[i] = LSTMGenerator(noise_len, n_time_steps)    
+
+    for i in range(n_groups):
+        generator_coscigan_temp_dict = torch.load(f'{models_directory}/{model_basename}_{i}.pt', map_location=torch.device('cpu'))
+        new_generator_coscigan_temp_dict = deepcopy(generator_coscigan_temp_dict)
+        for key in generator_coscigan_temp_dict.keys():
+            new_generator_coscigan_temp_dict[key[7:]] = new_generator_coscigan_temp_dict.pop(key)
+        generator_coscigan[i].load_state_dict(new_generator_coscigan_temp_dict)
+    return generator_coscigan
+
+def get_fake_samples(n_fakes, models_directory, model_basename, noise_len, n_time_steps, n_groups):
+    generator_coscigan = get_generators(models_directory, model_basename, noise_len, n_time_steps, n_groups)
+    new_noise = torch.randn((n_fakes, noise_len)).float()
+
+    generated_samples_coscigan = {}
+
+    for i in range(n_groups):
+        generated_samples_coscigan[i] = generator_coscigan[i](new_noise).detach().cpu().numpy()
+    return generated_samples_coscigan
+
+def experiment_summary(dataset_path, models_directory, model_basename, save_dir):
+    # experiment parameters
+    noise_len=32
+    n_time_steps = 150
+    n_groups = 3
+    gen = LSTMGenerator(latent_dim=noise_len, ts_dim=n_time_steps)
+
+    # report parameters
+    n_fakes = 1024
+
+    generated_samples_coscigan = get_fake_samples(n_fakes, models_directory, model_basename, noise_len, n_time_steps, n_groups)
+
+    plot_fakes(generated_samples_coscigan, n_groups, save_dir)
+
+    # Real
+    df = pd.read_csv(dataset_path, header=None)
+    plot_reals(df, n_groups, n_time_steps, save_dir)
+
+    # Correlation
+    plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
+    plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
+
+if __name__=="__main__":
+    dataset_path = '/home/dmi/Dataset/right_hand_15fps.csv'
+    models_directory = '/home/dmi/Results/Models/with_CD'
+    model_basename = 'with_CD_LSTM_G_LSTM_D_CD_type_MLP_3_100_0_57_right_hand_15fps_100_4_150_BCE_gamma_5.0_Glr_0.001_Dlr_0.001_CDlr_0.0001_noiselen_32_Generator'
+    experiment_summary(dataset_path, models_directory, model_basename, 'summary_test')
