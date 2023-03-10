@@ -22,12 +22,19 @@ import pandas as pd
 #13: left elbow
 #14: left hand(base)
 JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
-            'right_ankle' : 3, 'left_hip' : 4, 'left_knee': 5}
+            'right_ankle' : 3, 'left_hip' : 4, 'left_knee': 5,
+            'left ankle' : 6, 'neck' : 7, 'head': 8,
+            'right_shoulder': 9, 'right_elbow': 10, 'right_hand' : 11,
+            'left_shoulder' : 12, 'left_elbow': 13, 'left_hand': 14,
+            }
 
 
 def get_joint_ts(fname, joints, n_time_steps):
     """Returns a dataframe in the format expected by cosci-gan"""
     s3d = np.load(fname)
+    if s3d.shape[0] < n_time_steps:
+        print(f'Skipping {fname} with shape {s3d.shape} because there is not enough samples')
+        return None
     ts3D = [(s3d[:, i, 0], s3d[:, i, 1],  s3d[:, i, 2]) for i in range(s3d.shape[1])]
     dic4df = {} # Will contain [joint_axis][time series]
     for joint in joints:
@@ -52,17 +59,19 @@ def get_joint_ts(fname, joints, n_time_steps):
 def get_list4CS(fname, joints, n_time_steps):
     """Creates a list to run COSCI-GAN"""
     jt_ts1 = get_joint_ts(fname, joints, n_time_steps)
+    if jt_ts1 is None:
+        return None
     # Concatenate all joints
     list4CS = jt_ts1[joints[0]]
     for joint in joints[1:]:
-        #print(f'len()')
         list4CS = [np.concatenate((i,j)) for i,j in zip(list4CS, jt_ts1[joint])]
-    #list4CS = np.vstack(list4CS)
     return list4CS
 
 def create_file4CS(files, joints, n_time_steps, save_name):
     """Creates a file to run COSCI-GAN"""
     list4CS = [get_list4CS(fname, joints, n_time_steps) for fname in files]
+    list4CS = [x for x in list4CS if x is not None] 
+    print([len(x) for x in list4CS])
     list4CS = np.vstack(list4CS)
     print(list4CS.shape)
 
@@ -74,6 +83,12 @@ def create_file4CS(files, joints, n_time_steps, save_name):
 if __name__ == "__main__":
     #create_file4CS("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
     #files = ("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", "../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy")
-    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
-    #print(files)
-    create_file4CS(files, ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
+    fps30files = ('S01','S02','S28','S29','S31')
+    #fps30files = ()
+    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy") if f.split('_')[-1][:-4] not in fps30files]
+    files = sorted(files)
+    #print(sorted(files))
+    #files2remove = [f.split('_')[-1][:-4] for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
+    #print(files2remove)
+    #create_file4CS(files, ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
+    create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="/home/dmi/Dataset/right_hand_15fps.csv")

@@ -51,3 +51,7 @@ Then, run the training command
 ```
 python run.py --dataset test --batch_size 4 --nsamples 125 --Ngroups 6
 ```
+
+## TODO
+
+* Use the Catch22 features (drafted in `notebooks/generate_data.ipynb`)
