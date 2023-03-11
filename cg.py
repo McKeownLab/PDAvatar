@@ -38,9 +38,10 @@ class PairwiseDiscriminator(nn.Module):
             final_upper_trianle.append(upper_triangle)
         final_upper_trianle = torch.stack(final_upper_trianle)
         return self.classifier(final_upper_trianle)
+
 class LSTMDiscriminator(nn.Module):
     """Discriminator with LSTM"""
-    def __init__(self, ts_dim, hidden_dim=256, num_layers=1):
+    def __init__(self, ts_dim, hidden_dim=256, num_layers=1, bidirectional=True):
         super(LSTMDiscriminator, self).__init__()
         
         self.hidden_dim = hidden_dim
@@ -81,7 +82,7 @@ class Discriminator(nn.Module):
 
 class LSTMGenerator(nn.Module):
     """Generator with LSTM"""
-    def __init__(self, latent_dim, ts_dim, hidden_dim=256, num_layers=1):
+    def __init__(self, latent_dim, ts_dim, hidden_dim=256, num_layers=2, bidirectional=True):
         super(LSTMGenerator, self).__init__()
 
         self.ts_dim = ts_dim
@@ -134,13 +135,18 @@ def COSCIGAN(n_groups,
              central_discriminator_lr = 0.0001,
              gamma_value=5.0,
              noise_len=32,
+             lstm_hidden_dim=256,
+             lstm_nlayer=1,
              save_dir='../Results/Models/'):
 
     name = 'with_CD' if with_CD else 'without_CD'
     temp_name = 'LSTM_G' if LSTM_G else 'MLP_G'
     temp_name += '_LSTM_D' if LSTM_D else '_MLP_D'
     temp_name += '_CD_type_' + CD_type
-    full_name = f'{name}_{temp_name}_{n_groups}_{int(real_data_fraction*100)}_{id}_{expId}_{dataset}_{num_epochs}_{batch_size}_{n_samples}_{criterion}_gamma_{gamma_value}_Glr_{generator_lr}_Dlr_{discriminator_lr}_CDlr_{central_discriminator_lr}_noiselen_{noise_len}'
+    temp_name += f'_lstm_hidden_dim_{lstm_hidden_dim}'
+    temp_name += f'_lstm_nlayer_{lstm_nlayer}'
+    #full_name = f'{name}_{temp_name}_{n_groups}_{int(real_data_fraction*100)}_{id}_{expId}_{dataset}_{num_epochs}_{batch_size}_{n_samples}_{criterion}_gamma_{gamma_value}_Glr_{generator_lr}_Dlr_{discriminator_lr}_CDlr_{central_discriminator_lr}_noiselen_{noise_len}'
+    full_name = f'{temp_name}_{n_groups}_{int(real_data_fraction*100)}_{dataset}_{num_epochs}_{batch_size}_{n_samples}_{criterion}_gamma_{gamma_value}_Glr_{generator_lr}_Dlr_{discriminator_lr}_CDlr_{central_discriminator_lr}_noiselen_{noise_len}'
 
     save_dir = pathlib.Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
@@ -208,7 +214,7 @@ def COSCIGAN(n_groups,
     discriminators = {}
     if LSTM_D:
         for i in range(n_groups):
-            discriminators[i] = LSTMDiscriminator(ts_dim=n_samples)
+            discriminators[i] = LSTMDiscriminator(ts_dim=n_samples, hidden_dim=lstm_hidden_dim, num_layers=lstm_nlayer)
 
     else:
         for i in range(n_groups):
@@ -222,7 +228,7 @@ def COSCIGAN(n_groups,
     generators = {}
     if LSTM_G:
         for i in range(n_groups):
-            generators[i] = LSTMGenerator(latent_dim=noise_len, ts_dim=n_samples)
+            generators[i] = LSTMGenerator(latent_dim=noise_len, ts_dim=n_samples, hidden_dim=lstm_hidden_dim, num_layers=lstm_nlayer)
 
     else:
         for i in range(n_groups):

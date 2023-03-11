@@ -84,11 +84,11 @@ def plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir):
     return fig
 
 
-def get_generators(models_directory, model_basename, noise_len, n_time_steps, n_groups):
+def get_generators(models_directory, model_basename, config, n_groups):
     generator_coscigan = {}
 
     for i in range(n_groups):
-        generator_coscigan[i] = LSTMGenerator(noise_len, n_time_steps)    
+        generator_coscigan[i] = LSTMGenerator(config['noise_len'], config['n_time_steps'], hidden_dim=config['lstm_hidden_dim'], num_layers=config['lstm_nlayer'])    
 
     for i in range(n_groups):
         generator_coscigan_temp_dict = torch.load(f'{models_directory}/{model_basename}_{i}.pt', map_location=torch.device('cpu'))
@@ -98,9 +98,9 @@ def get_generators(models_directory, model_basename, noise_len, n_time_steps, n_
         generator_coscigan[i].load_state_dict(new_generator_coscigan_temp_dict)
     return generator_coscigan
 
-def get_fake_samples(n_fakes, models_directory, model_basename, noise_len, n_time_steps, n_groups):
-    generator_coscigan = get_generators(models_directory, model_basename, noise_len, n_time_steps, n_groups)
-    new_noise = torch.randn((n_fakes, noise_len)).float()
+def get_fake_samples(n_fakes, models_directory, model_basename, config, n_groups):
+    generator_coscigan = get_generators(models_directory, model_basename, config, n_groups)
+    new_noise = torch.randn((n_fakes, config['noise_len'])).float()
 
     generated_samples_coscigan = {}
 
@@ -108,18 +108,18 @@ def get_fake_samples(n_fakes, models_directory, model_basename, noise_len, n_tim
         generated_samples_coscigan[i] = generator_coscigan[i](new_noise).detach().cpu().numpy()
     return generated_samples_coscigan
 
-def experiment_summary(dataset_path, models_directory, model_basename, save_dir, summary_path = None):
+def experiment_summary(dataset_path, models_directory, model_basename, config, save_dir, summary_path = None):
 
     # experiment parameters
-    noise_len=32
-    n_time_steps = 150
+    noise_len=config['noise_len']
+    n_time_steps = config['n_time_steps']
     n_groups = 3
-    gen = LSTMGenerator(latent_dim=noise_len, ts_dim=n_time_steps)
+    gen = LSTMGenerator(latent_dim=noise_len, ts_dim=n_time_steps, hidden_dim=config['lstm_hidden_dim'])
 
     # report parameters
     n_fakes = 1024
 
-    generated_samples_coscigan = get_fake_samples(n_fakes, models_directory, model_basename, noise_len, n_time_steps, n_groups)
+    generated_samples_coscigan = get_fake_samples(n_fakes, models_directory, model_basename, config, n_groups)
     df = pd.read_csv(dataset_path, header=None)
 
 

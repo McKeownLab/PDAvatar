@@ -12,7 +12,7 @@ def run_with_random(nruns, offset = 0):
     id = 0
     expId = 0
     dataset = 'right_hand_15fps'
-    num_epochs = 1000#500
+    num_epochs = 500#1000
     n_samples = 150
     with_CD = True
     criterion = 'BCE'
@@ -36,6 +36,10 @@ def run_with_random(nruns, offset = 0):
         #print(f'CD_type : {CD_type}')
         gamma = random.choice((0.5, 1, 2, 5, 10, 20))
         print(f'gamma : {gamma}')
+        lstm_hidden_dim=random.choice((128, 256, 512))
+        print(f'lstm_hidden_dim : {lstm_hidden_dim}')
+        lstm_nlayer=random.choice((1,2))
+        print(f'lstm_nlayer : {lstm_nlayer}')
         save_dir = f'../Results/Models/run_{irun}/'
         full_name = COSCIGAN(n_groups,
             id,
@@ -55,13 +59,20 @@ def run_with_random(nruns, offset = 0):
             central_discriminator_lr=central_discriminator_lr,
             gamma_value=gamma,
             noise_len=noise_len,
+            lstm_hidden_dim=lstm_hidden_dim,
+            lstm_nlayer=lstm_nlayer,
             save_dir=save_dir)
         print(full_name)
 
         dataset_path = '/home/dmi/Dataset/right_hand_15fps.csv'
         model_basename = f'{full_name}_Generator'
         summary_path = f'../Results/summaries/run_{irun}.pdf'
-        report.experiment_summary(dataset_path, save_dir, model_basename, save_dir, summary_path)
+        config = {}
+        config['noise_len'] = noise_len
+        config['n_time_steps'] = n_samples
+        config['lstm_hidden_dim'] = lstm_hidden_dim
+        config['lstm_nlayer'] = lstm_nlayer
+        report.experiment_summary(dataset_path, save_dir, model_basename, config, save_dir, summary_path)
 
 if __name__ == "__main__":
     run_with_random(1000)
