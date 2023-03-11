@@ -7,6 +7,7 @@ from tqdm import tqdm
 import numpy as np
 import pandas as pd
 import pickle as pickle
+import pathlib
 # import wandb
 # from catch22 import catch22_all
 
@@ -132,7 +133,8 @@ def COSCIGAN(n_groups,
              discriminator_lr = 0.001,
              central_discriminator_lr = 0.0001,
              gamma_value=5.0,
-             noise_len=32):
+             noise_len=32,
+             save_dir='../Results/Models/'):
 
     name = 'with_CD' if with_CD else 'without_CD'
     temp_name = 'LSTM_G' if LSTM_G else 'MLP_G'
@@ -140,6 +142,10 @@ def COSCIGAN(n_groups,
     temp_name += '_CD_type_' + CD_type
     full_name = f'{name}_{temp_name}_{n_groups}_{int(real_data_fraction*100)}_{id}_{expId}_{dataset}_{num_epochs}_{batch_size}_{n_samples}_{criterion}_gamma_{gamma_value}_Glr_{generator_lr}_Dlr_{discriminator_lr}_CDlr_{central_discriminator_lr}_noiselen_{noise_len}'
 
+    save_dir = pathlib.Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    # The following is probably not needed anymore
     try:
         if not os.path.isdir('../Results/'):
             os.mkdir('../Results/')
@@ -390,17 +396,25 @@ def COSCIGAN(n_groups,
         if with_CD:
             log_Dict['loss_CD'] = loss_central_discriminator.cpu()
 
+        #"""
         if epoch % 10 == 0:
             # Saving the models
             for i in range(n_groups):
-                torch.save(generators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Generator_{i}.pt')
+                #torch.save(generators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Generator_{i}.pt')
                 # torch.save(discriminators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Discriminator_{i}.pt')
+                save_path = save_dir/f'{full_name}_Generator_{i}.pt'
+                torch.save(generators[i].state_dict(), save_path)
 
             # if with_CD:
             #     torch.save(central_discriminator.state_dict(), f'../Results/Models/{name}/{full_name}_Central_Discriminator.pth')
-
+        #"""
 
     # Saving the models
+    #save_dir = pathlib.Path(save_dir)
+    #save_dir.mkdir(parents=True, exist_ok=True)
     for i in range(n_groups):
-        torch.save(generators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Generator_{i}.pt')
+        #torch.save(generators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Generator_{i}.pt')
         # torch.save(discriminators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Discriminator_{i}.pt')
+        save_path = save_dir/f'{full_name}_Generator_{i}.pt'
+        torch.save(generators[i].state_dict(), save_path)
+    return full_name

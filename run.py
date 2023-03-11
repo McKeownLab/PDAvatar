@@ -20,6 +20,7 @@ parser.add_argument('--real_data_fraction', type=float, default=10.0)
 parser.add_argument('--CD_type', type=str, default='MLP')
 parser.add_argument('--gamma', type=float, default=5.0)
 parser.add_argument('--noise_len', type=int, default=32)
+parser.add_argument('--save_dir', type=str, default='../Results/Models/')
 
 id = parser.parse_args().id
 expId = parser.parse_args().expId
@@ -39,6 +40,7 @@ real_data_fraction = parser.parse_args().real_data_fraction/10
 CD_type = parser.parse_args().CD_type
 gamma = parser.parse_args().gamma
 noise_len = parser.parse_args().noise_len
+save_dir = parser.parse_args().save_dir
 
 COSCIGAN(n_groups,
          id,
@@ -57,4 +59,5 @@ COSCIGAN(n_groups,
          discriminator_lr=discriminator_lr,
          central_discriminator_lr=central_discriminator_lr,
          gamma_value=gamma,
-         noise_len=noise_len)
+         noise_len=noise_len,
+         save_dir=save_dir)
