@@ -1,13 +1,16 @@
 from pathlib import Path
 
-import torch
 from copy import deepcopy
 import matplotlib.pyplot as plt
 import seaborn as sns
 import random
+import cv2
 from matplotlib.backends.backend_pdf import PdfPages
 
 import pandas as pd
+
+import torch
+
 import pycatch22
 
 from cg import LSTMGenerator
@@ -43,8 +46,9 @@ def plot_fakes(generated_samples_coscigan, n_groups, save_dir, y_lim = (-1, 1)):
             axs[row, col].set_ylim(y_lim)
             axs[row, col].grid()
             axs[row, col].text(0.1, 0.8, f'Fake Sample # {fake_sample}')
-    fig.savefig(f'{save_dir}/fake_samples.png')
-    return fig
+    save_path = f'{save_dir}/fake_samples.png'
+    fig.savefig(save_path)
+    return fig, save_path
 
 def get_catch22_corr_fake(generated_samples_coscigan, ch1, ch2):
     ch1s = generated_samples_coscigan[ch1]
@@ -62,8 +66,9 @@ def plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir):
     fig = plt.figure()
     sns.heatmap(corr_fake_01,vmin=-1, vmax=1, annot=False, cmap="vlag")
     _ = plt.title(f"Catch22 fake CH{ch1} vs CH{ch2}")
-    plt.savefig(f'{save_dir}/catch22_fake_CH{ch1}vsCH{ch2}.png')
-    return fig
+    save_path = f'{save_dir}/catch22_fake_CH{ch1}vsCH{ch2}.png'
+    plt.savefig(save_path)
+    return fig, save_path
 
 def get_catch22_corr_real(df, ch1, ch2, n_time_steps):
     """Correlation of ch1 and ch2 for the given dataframe"""
@@ -122,24 +127,35 @@ def experiment_summary(dataset_path, models_directory, model_basename, config, s
     generated_samples_coscigan = get_fake_samples(n_fakes, models_directory, model_basename, config, n_groups)
     df = pd.read_csv(dataset_path, header=None)
 
+    # fake
+    fig_fakes, path_fakes = plot_fakes(generated_samples_coscigan, n_groups, save_dir)
 
     # Correlation
-    fig_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
+    fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
     fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
 
 
-    # fake
-    fig_fakes = plot_fakes(generated_samples_coscigan, n_groups, save_dir)
 
     # Real
     fig_reals = plot_reals(df, n_groups, n_time_steps, save_dir)
 
+    # Summary image
+    fig_summary = plt.figure(figsize=(10, 7))
+    n_summary_rows = 1
+    n_summary_columns = 2
+    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
+    img_fakes = cv2.imread(path_fakes)
+    plt.imshow(img_fakes)
+    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
+    img_catch22_fakes = cv2.imread(path_catch22_fake)
+    plt.imshow(img_catch22_fakes)
 
     if summary_path is not None:
         p = PdfPages(summary_path)
+        fig_summary.savefig(p, format='pdf')
         fig_nums = plt.get_fignums()  
         figs = [plt.figure(n) for n in fig_nums]
-        for fig in figs:
+        for fig in figs[:-1]:
             fig.savefig(p, format='pdf')
         p.close()
     plt.close('all')
