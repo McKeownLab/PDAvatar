@@ -36,6 +36,11 @@ There is a file for each subject with format name `Predictions_S??.npy`. Each fi
 * 13: left elbow
 * 14: left hand(base)
 
+### Sampling rates
+
+* S01,S28,S29,S31 (and S02? TBC) are 30 fps
+* Others are 15 fps
+
 ## Commands
 
 ### Test command
@@ -46,9 +51,10 @@ python run.py --dataset data_frame_sine_normal
 
 ### 3d keypoints generation
 
-First create the dataset
+First create the dataset, the following command with create a dataset named `right_hand_15fps` which contains only one joint (right hand) from the files at 15 fps
+
 ```
-TODO
+python process_keypoints.py
 ```
 
 Then, run the training command
@@ -56,6 +62,15 @@ Then, run the training command
 python run.py --dataset test --batch_size 4 --nsamples 125 --Ngroups 6
 ```
 
+To run multiple training with different parameters, run the following command
+```
+python multirun.py 
+```
+
 ## TODO
 
-* Use the Catch22 features (drafted in `notebooks/generate_data.ipynb`)
+- [ ] Create traing samples from sliding window (or random windows)
+- [ ] Make cosci-GAN conditional
+- [ ] one generator to produce the 3 space channel (i.e. Gen output is the X, Y Z of a joint)
+- [ ] Add the 30 fps files (see data above) to the training set. Must skip every other time step to "convert" it to 15 fps.
+- [ ] `report.py` Catch22 all channels (currently only channel 0 & 1)

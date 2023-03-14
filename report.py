@@ -7,6 +7,7 @@ import random
 import cv2
 from matplotlib.backends.backend_pdf import PdfPages
 
+import numpy as np
 import pandas as pd
 
 import torch
@@ -15,9 +16,6 @@ import pycatch22
 
 from cg import LSTMGenerator
 
-
-#plt.rcParams["figure.figsize"] = [7.00, 3.50]
-#plt.rcParams["figure.autolayout"] = True
 
 def plot_reals(df, n_groups, n_time_steps, save_dir, y_lim=(-1, 1)):
     nrows, ncols = 3,3
@@ -88,6 +86,40 @@ def plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir):
     plt.savefig(f'{save_dir}/catch22_real_CH{ch1}vsCH{ch2}.png')
     return fig
 
+def plot_catch22_corr(df, generated_samples_coscigan, n_groups, n_time_steps, save_dir):
+    # TODO : do for each pair of channel
+    ch1 = 0
+    ch2 = 1
+
+    # Correlations
+    corr_real = get_catch22_corr_real(df, ch1, ch2, n_time_steps)
+    corr_fake = get_catch22_corr_fake(generated_samples_coscigan, ch1, ch2)
+ 
+    # TODO should plot NAN with a color outside of the color palette (maybe black?)
+    corr_diff = corr_real - corr_fake
+    corr_diff_abs = np.abs(corr_diff.values)
+    # MAE of non-nan values
+    corr_mae = np.nansum(corr_diff_abs)/np.count_nonzero(~np.isnan(corr_diff_abs))
+
+    # Plotting multiple heatmap with same axis ration https://stackoverflow.com/a/42712772/4615292
+    fig_corr,(ax1,ax2,ax3, axcb) = plt.subplots(1,4, 
+            gridspec_kw={'width_ratios':[1,1,1,0.08]})
+    ax1.get_shared_y_axes().join(ax2,ax3)
+    #fig_corr_diff = plt.figure()
+    #sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag")
+    g1 = sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag",cbar=False,ax=ax1)
+    ax1.set_title(f"Real - Fake \n MAE = {corr_mae:0.3f}")
+    ax1.set_ylabel(f'CH{ch1}')
+    ax1.set_xlabel(f'CH{ch2}')
+    g2 = sns.heatmap(corr_fake,vmin=-1, vmax=1, annot=False, cmap="vlag",cbar=False,ax=ax2)
+    ax2.set_title("Fake")
+    g2.set_yticks([])
+    g3 = sns.heatmap(corr_real,vmin=-1, vmax=1, annot=False, cmap="vlag",ax=ax3, cbar_ax=axcb)
+    ax3.set_title("Real")
+    g3.set_yticks([])
+    path_corr = f'{save_dir}/catch22_CH{ch1}vsCH{ch2}.png'
+    plt.savefig(path_corr)
+    return {'fig_corr' : fig_corr, 'path_corr' : path_corr, f'corr_mae_ch{ch1}_ch{ch2}' : corr_mae}
 
 def get_generators(models_directory, model_basename, config, n_groups):
     generator_coscigan = {}
@@ -131,8 +163,9 @@ def experiment_summary(dataset_path, models_directory, model_basename, config, s
     fig_fakes, path_fakes = plot_fakes(generated_samples_coscigan, n_groups, save_dir)
 
     # Correlation
-    fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
-    fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
+    corr_results = plot_catch22_corr(df, generated_samples_coscigan, n_groups, n_time_steps, save_dir)
+    #fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
+    #fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
 
 
 
@@ -144,11 +177,14 @@ def experiment_summary(dataset_path, models_directory, model_basename, config, s
     n_summary_rows = 1
     n_summary_columns = 2
     fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
+    img_catch22_corr = cv2.imread(corr_results['path_corr'])
+    plt.imshow(img_catch22_corr)
+    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
     img_fakes = cv2.imread(path_fakes)
     plt.imshow(img_fakes)
-    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
-    img_catch22_fakes = cv2.imread(path_catch22_fake)
-    plt.imshow(img_catch22_fakes)
+
+    # Saving metrics
+    np.savez(f'{save_dir}/metrics.npz', corr_mae_ch1_ch2=corr_results['corr_mae_ch0_ch1'])
 
     if summary_path is not None:
         p = PdfPages(summary_path)

@@ -12,7 +12,6 @@ def run_with_random(nruns, offset = 0):
     id = 0
     expId = 0
     dataset = 'right_hand_15fps'
-    num_epochs = 500#1000
     n_samples = 150
     with_CD = True
     criterion = 'BCE'
@@ -20,23 +19,24 @@ def run_with_random(nruns, offset = 0):
     real_data_fraction = 1.
     noise_len = 32
     for irun in range(offset, nruns + offset):
-        batch_size = random.choice((8, 16, 32, 64, 128))
+        num_epochs = random.choice((250, 500, 1000))
+        batch_size = random.choice((64, 128, 256, 512))
         print(f'batch_size : {batch_size}')
         #LSTM_G = random.choice((True, False))
         LSTM_G = True # Need to change report to set False
         LSTM_D = LSTM_G # Do not want a mix 
-        generator_lr = random.choice([1/x  for x in np.array((10, 50, 100, 500, 1000, 5000, 10000, 50000))*100])
+        generator_lr = random.choice([1/x  for x in np.array((100, 500, 1000, 2000))*100])
         print(f'generator_lr : {generator_lr}')
-        discriminator_lr = random.choice([1/x  for x in np.array((10, 50, 100, 500, 1000, 5000, 10000, 50000))*100])
+        discriminator_lr = random.choice([1/x  for x in np.array((10, 20, 50, 100, 200))*100])
         print(f'discriminator_lr : {discriminator_lr}')
         central_discriminator_lr = random.choice([1/x  for x in np.array((10, 50, 100, 500, 1000, 5000, 10000, 50000))*100])
         print(f'central_discriminator_lr : {central_discriminator_lr}')
         CD_type = 'MLP'
         #CD_type = random.choice(('MLP', 'LSTM'))
         #print(f'CD_type : {CD_type}')
-        gamma = random.choice((0.5, 1, 2, 5, 10, 20))
+        gamma = random.choice((0.5, 1, 2, 5, 10))
         print(f'gamma : {gamma}')
-        lstm_hidden_dim=random.choice((128, 256, 512))
+        lstm_hidden_dim=random.choice((1024, 2048))
         print(f'lstm_hidden_dim : {lstm_hidden_dim}')
         lstm_nlayer=random.choice((1,2))
         print(f'lstm_nlayer : {lstm_nlayer}')
