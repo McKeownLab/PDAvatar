@@ -67,10 +67,15 @@ To run multiple training with different parameters, run the following command
 python multirun.py 
 ```
 
-## TODO
+## TODOs
 
+### Easier
 - [ ] Create traing samples from sliding window (or random windows)
-- [ ] Make cosci-GAN conditional
-- [ ] one generator to produce the 3 space channel (i.e. Gen output is the X, Y Z of a joint)
+- [ ] Implement a configuration file for the parameters
 - [ ] Add the 30 fps files (see data above) to the training set. Must skip every other time step to "convert" it to 15 fps.
 - [ ] `report.py` Catch22 all channels (currently only channel 0 & 1)
+
+
+### Harder
+- [ ] Make cosci-GAN conditional
+- [ ] one generator to produce the 3 space channel (i.e. Gen output is the X, Y Z of a joint)
