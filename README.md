@@ -70,7 +70,7 @@ python multirun.py
 ## TODOs
 
 ### Easier
-- [ ] Create traing samples from sliding window (or random windows)
+- [ ] ROB : Create traing samples from sliding window (or random windows)
 - [ ] Implement a configuration file for the parameters
 - [ ] Add the 30 fps files (see data above) to the training set. Must skip every other time step to "convert" it to 15 fps.
 - [ ] `report.py` Catch22 all channels (currently only channel 0 & 1)
