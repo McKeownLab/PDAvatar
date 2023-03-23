@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pandas as pd
 
+window_stride = 1
 # TODO do all
 #0: pelvis
 #1: right hip
@@ -49,8 +50,8 @@ def get_joint_ts(fname, joints, n_time_steps):
     # Where chunk3D_flatten is the chunks of each axis appended, i.e. size is 3*n_time_steps
     for joint in joints:
         joint_ts_dic[joint] = []
-    for i in range(n_chunks):
-        chunk_df = df_joints_TS.iloc[i*n_time_steps:(i+1)*n_time_steps]
+    for i in range(0,len(df_joints_TS)-n_time_steps+1,window_stride):
+        chunk_df = df_joints_TS.iloc[i:i+n_time_steps]
         for joint in joints:
             chunk_joint = [chunk_df[f'{joint}_{ax}'] for ax in range(3)]
             joint_ts_dic[joint].append(np.concatenate(chunk_joint))
@@ -91,4 +92,4 @@ if __name__ == "__main__":
     #files2remove = [f.split('_')[-1][:-4] for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
     #print(files2remove)
     #create_file4CS(files, ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
-    create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="/home/dmi/Dataset/right_hand_15fps.csv")
+    create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="../Dataset/right_hand_15fps.csv")
