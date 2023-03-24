@@ -30,13 +30,15 @@ JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
             }
 
 
-def get_joint_ts(fname, joints, n_time_steps):
+def get_joint_ts(fname, joints, n_time_steps, fps15 = True):
     """Returns a dataframe in the format expected by cosci-gan"""
+
+    factor = 1 if fps15 else 2 #Scaling factor for high frame rate
     s3d = np.load(fname)
-    if s3d.shape[0] < n_time_steps:
+    if s3d.shape[0] < n_time_steps//factor:
         print(f'Skipping {fname} with shape {s3d.shape} because there is not enough samples')
         return None
-    ts3D = [(s3d[:, i, 0], s3d[:, i, 1],  s3d[:, i, 2]) for i in range(s3d.shape[1])]
+    ts3D = [(s3d[::factor, i, 0], s3d[::factor, i, 1],  s3d[::factor, i, 2]) for i in range(s3d.shape[1])]
     dic4df = {} # Will contain [joint_axis][time series]
     for joint in joints:
         for ax in range(3):
@@ -57,9 +59,9 @@ def get_joint_ts(fname, joints, n_time_steps):
             joint_ts_dic[joint].append(np.concatenate(chunk_joint))
     return joint_ts_dic
 
-def get_list4CS(fname, joints, n_time_steps):
+def get_list4CS(fname, joints, n_time_steps, fps15 = True):
     """Creates a list to run COSCI-GAN"""
-    jt_ts1 = get_joint_ts(fname, joints, n_time_steps)
+    jt_ts1 = get_joint_ts(fname, joints, n_time_steps, fps15)
     if jt_ts1 is None:
         return None
     # Concatenate all joints
@@ -70,7 +72,8 @@ def get_list4CS(fname, joints, n_time_steps):
 
 def create_file4CS(files, joints, n_time_steps, save_name):
     """Creates a file to run COSCI-GAN"""
-    list4CS = [get_list4CS(fname, joints, n_time_steps) for fname in files]
+    fps30files = ('S01','S02','S28','S29','S31')
+    list4CS = [get_list4CS(fname, joints, n_time_steps,fname.split('_')[-1][:-4] not in fps30files) for fname in files]
     list4CS = [x for x in list4CS if x is not None] 
     print([len(x) for x in list4CS])
     list4CS = np.vstack(list4CS)
@@ -84,9 +87,9 @@ def create_file4CS(files, joints, n_time_steps, save_name):
 if __name__ == "__main__":
     #create_file4CS("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
     #files = ("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", "../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy")
-    fps30files = ('S01','S02','S28','S29','S31')
+    # fps30files = ('S01','S02','S28','S29','S31')
     #fps30files = ()
-    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy") if f.split('_')[-1][:-4] not in fps30files]
+    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
     files = sorted(files)
     #print(sorted(files))
     #files2remove = [f.split('_')[-1][:-4] for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
