@@ -45,9 +45,6 @@ def get_joint_ts(fname, joints, n_time_steps, fps15 = True):
             dic4df[f'{joint}_{ax}'] = ts3D[JOINT_IDS[joint]][ax]
     df_joints_TS = pd.DataFrame(dic4df)
     
-    # Split the time series into chunks of size n_time_steps
-    n_chunks = math.floor(len(df_joints_TS) / n_time_steps)
-
     joint_ts_dic = {} # format [joint][list of chunk3D_flatten]
     # Where chunk3D_flatten is the chunks of each axis appended, i.e. size is 3*n_time_steps
     for joint in joints:
