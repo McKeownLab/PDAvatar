@@ -197,8 +197,8 @@ def experiment_summary(dataset_path, models_directory, model_basename, config, s
     plt.close('all')
 
 if __name__=="__main__":
-    dataset_path = '/home/dmi/Dataset/right_hand_15fps.csv'
-    models_directory = '/home/dmi/Results/Models/with_CD'
+    dataset_path = '../Dataset/right_hand_15fps.csv'
+    models_directory = '../Results/Models/with_CD'
     #model_basename = 'with_CD_LSTM_G_LSTM_D_CD_type_MLP_3_100_0_57_right_hand_15fps_100_4_150_BCE_gamma_5.0_Glr_0.001_Dlr_0.001_CDlr_0.0001_noiselen_32_Generator'
     model_basename = 'with_CD_LSTM_G_LSTM_D_CD_type_MLP_3_100_0_57_right_hand_15fps_10000_32_150_BCE_gamma_5.0_Glr_0.0001_Dlr_0.0001_CDlr_1e-05_noiselen_32_Generator'
     experiment_summary(dataset_path, models_directory, model_basename, 'summary_test')
