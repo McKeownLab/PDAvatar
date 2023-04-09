@@ -1,4 +1,4 @@
-# python run.py --dataset right_hand_15fps --batch_size 32 --nsamples 150 --Ngroups 3 --nepochs 10000 --glr 0.0001 --dlr 0.0001 --cdlr 0.00001
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +9,7 @@ import report
 
 def run_with_random(nruns, offset = 0):
     """Run with random parameters within the given interval"""
+    print(f'Will run {nruns} experiments')
     id = 0
     expId = 0
     dataset = 'right_hand_15fps'
@@ -19,26 +20,26 @@ def run_with_random(nruns, offset = 0):
     real_data_fraction = 1.
     noise_len = 32
     for irun in range(offset, nruns + offset):
-        num_epochs = random.choice((250, 500, 1000))
-        batch_size = random.choice((64, 128, 256, 512))
+        num_epochs = random.choice((40, 80, 160))
+        batch_size = random.choice((32, 64, 128, 256))
         print(f'batch_size : {batch_size}')
         #LSTM_G = random.choice((True, False))
         LSTM_G = True # Need to change report to set False
         LSTM_D = LSTM_G # Do not want a mix 
-        generator_lr = random.choice([1/x  for x in np.array((100, 500, 1000, 2000))*100])
+        generator_lr = random.uniform(1e-5, 0.0002)
         print(f'generator_lr : {generator_lr}')
-        discriminator_lr = random.choice([1/x  for x in np.array((10, 20, 50, 100, 200))*100])
+        discriminator_lr = random.uniform(1e-5, 0.0002)
         print(f'discriminator_lr : {discriminator_lr}')
-        central_discriminator_lr = random.choice([1/x  for x in np.array((10, 50, 100, 500, 1000, 5000, 10000, 50000))*100])
+        central_discriminator_lr = random.uniform(2e-6, 0.002)
         print(f'central_discriminator_lr : {central_discriminator_lr}')
         CD_type = 'MLP'
         #CD_type = random.choice(('MLP', 'LSTM'))
         #print(f'CD_type : {CD_type}')
-        gamma = random.choice((0.5, 1, 2, 5, 10))
+        gamma = random.uniform(0.5, 10)
         print(f'gamma : {gamma}')
-        lstm_hidden_dim=random.choice((1024, 2048))
+        lstm_hidden_dim=random.choice((256, 512, 1024))
         print(f'lstm_hidden_dim : {lstm_hidden_dim}')
-        lstm_nlayer=random.choice((1,2))
+        lstm_nlayer=1
         print(f'lstm_nlayer : {lstm_nlayer}')
         save_dir = f'../Results/Models/run_{irun}/'
         full_name = COSCIGAN(n_groups,
@@ -75,4 +76,7 @@ def run_with_random(nruns, offset = 0):
         report.experiment_summary(dataset_path, save_dir, model_basename, config, save_dir, summary_path)
 
 if __name__ == "__main__":
-    run_with_random(1000)
+    nruns = 2
+    if len(sys.argv) > 1:
+        nruns = int(sys.argv[1])
+    run_with_random(nruns)
