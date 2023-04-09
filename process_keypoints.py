@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pandas as pd
 
+window_stride = 1
 # TODO do all
 #0: pelvis
 #1: right hip
@@ -29,36 +30,35 @@ JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
             }
 
 
-def get_joint_ts(fname, joints, n_time_steps):
+def get_joint_ts(fname, joints, n_time_steps, fps15 = True):
     """Returns a dataframe in the format expected by cosci-gan"""
+
+    factor = 1 if fps15 else 2 #Scaling factor for high frame rate
     s3d = np.load(fname)
-    if s3d.shape[0] < n_time_steps:
+    if s3d.shape[0] < n_time_steps//factor:
         print(f'Skipping {fname} with shape {s3d.shape} because there is not enough samples')
         return None
-    ts3D = [(s3d[:, i, 0], s3d[:, i, 1],  s3d[:, i, 2]) for i in range(s3d.shape[1])]
+    ts3D = [(s3d[::factor, i, 0], s3d[::factor, i, 1],  s3d[::factor, i, 2]) for i in range(s3d.shape[1])]
     dic4df = {} # Will contain [joint_axis][time series]
     for joint in joints:
         for ax in range(3):
             dic4df[f'{joint}_{ax}'] = ts3D[JOINT_IDS[joint]][ax]
     df_joints_TS = pd.DataFrame(dic4df)
     
-    # Split the time series into chunks of size n_time_steps
-    n_chunks = math.floor(len(df_joints_TS) / n_time_steps)
-
     joint_ts_dic = {} # format [joint][list of chunk3D_flatten]
     # Where chunk3D_flatten is the chunks of each axis appended, i.e. size is 3*n_time_steps
     for joint in joints:
         joint_ts_dic[joint] = []
-    for i in range(n_chunks):
-        chunk_df = df_joints_TS.iloc[i*n_time_steps:(i+1)*n_time_steps]
+    for i in range(0,len(df_joints_TS)-n_time_steps+1,window_stride):
+        chunk_df = df_joints_TS.iloc[i:i+n_time_steps]
         for joint in joints:
             chunk_joint = [chunk_df[f'{joint}_{ax}'] for ax in range(3)]
             joint_ts_dic[joint].append(np.concatenate(chunk_joint))
     return joint_ts_dic
 
-def get_list4CS(fname, joints, n_time_steps):
+def get_list4CS(fname, joints, n_time_steps, fps15 = True):
     """Creates a list to run COSCI-GAN"""
-    jt_ts1 = get_joint_ts(fname, joints, n_time_steps)
+    jt_ts1 = get_joint_ts(fname, joints, n_time_steps, fps15)
     if jt_ts1 is None:
         return None
     # Concatenate all joints
@@ -69,7 +69,8 @@ def get_list4CS(fname, joints, n_time_steps):
 
 def create_file4CS(files, joints, n_time_steps, save_name):
     """Creates a file to run COSCI-GAN"""
-    list4CS = [get_list4CS(fname, joints, n_time_steps) for fname in files]
+    fps30files = ('S01','S02','S28','S29','S31')
+    list4CS = [get_list4CS(fname, joints, n_time_steps,fname.split('_')[-1][:-4] not in fps30files) for fname in files]
     list4CS = [x for x in list4CS if x is not None] 
     print([len(x) for x in list4CS])
     list4CS = np.vstack(list4CS)
@@ -83,12 +84,12 @@ def create_file4CS(files, joints, n_time_steps, save_name):
 if __name__ == "__main__":
     #create_file4CS("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
     #files = ("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", "../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy")
-    fps30files = ('S01','S02','S28','S29','S31')
+    # fps30files = ('S01','S02','S28','S29','S31')
     #fps30files = ()
-    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy") if f.split('_')[-1][:-4] not in fps30files]
+    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
     files = sorted(files)
     #print(sorted(files))
     #files2remove = [f.split('_')[-1][:-4] for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
     #print(files2remove)
     #create_file4CS(files, ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
-    create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="/home/dmi/Dataset/right_hand_15fps.csv")
+    create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="../Dataset/right_hand_15fps.csv")

@@ -65,7 +65,7 @@ def run_with_random(nruns, offset = 0):
             save_dir=save_dir)
         print(full_name)
 
-        dataset_path = '/home/dmi/Dataset/right_hand_15fps.csv'
+        dataset_path = '../Dataset/right_hand_15fps.csv'
         model_basename = f'{full_name}_Generator'
         summary_path = f'../Results/summaries/run_{irun}.pdf'
         config = {}

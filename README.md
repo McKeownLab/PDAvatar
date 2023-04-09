@@ -59,7 +59,7 @@ python process_keypoints.py
 
 Then, run the training command
 ```
-python run.py --dataset right_hand_15fps --batch_size 4 --nsamples 150 --Ngroups 3
+python run.py --dataset right_hand_15fps --batch_size 4 --nsamples 150 --Ngroups 3  --nepochs 2
 ```
 
 To run multiple training with different parameters, run the following command
@@ -70,9 +70,7 @@ python multirun.py
 ## TODOs
 
 ### Easier
-- [ ] ROB : Create traing samples from sliding window (or random windows)
 - [ ] Implement a configuration file for the parameters
-- [ ] Add the 30 fps files (see data above) to the training set. Must skip every other time step to "convert" it to 15 fps.
 - [ ] `report.py` Catch22 all channels (currently only channel 0 & 1)
 
 
