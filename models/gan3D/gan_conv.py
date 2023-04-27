@@ -1,0 +1,146 @@
+import torch
+from torch import nn
+
+class Generator(nn.Module):
+    """
+    Generator Class
+    Values:
+        input_dim: the dimension of the input vector, a scaler
+        ts_chan: the number of channels in the time series, fitted for the dataset used, a scaler
+        hidden_dim: the inner dimension, a scaler
+    """
+    def __init__(self,input_dim=66,hidden_dim=512,output_dim=1,kernel_sizes=[5,8,15],stride=5):
+        super(Generator, self).__init__()
+        self.input_dim = input_dim
+        # build the neural network
+        self.gen = nn.Sequential(
+            self.make_gen_block(input_dim,128, kernel_size=kernel_sizes[0],stride=stride),
+            self.make_gen_block(128,64, kernel_size=kernel_sizes[1],stride=stride),
+            self.make_gen_block(64,output_dim, kernel_size=kernel_sizes[2],stride=stride,final_layer=True)
+        )
+    def make_gen_block(self,input_channels,output_channels,kernel_size=3,stride=1,final_layer=False):
+        if not final_layer:
+            return nn.Sequential(
+                nn.ConvTranspose1d(input_channels,output_channels,kernel_size,stride),
+                #nn.BatchNorm1d(output_channels),
+                nn.LeakyReLU(inplace=True),
+            )
+        else:
+            return nn.Sequential(
+                nn.ConvTranspose1d(input_channels,output_channels,kernel_size,stride),
+                nn.Tanh(),
+            )
+    def forward(self,noise):
+        return self.gen(noise)
+    def get_gen(self):
+        return self.gen
+
+class Discriminator(nn.Module):
+    """
+    Discriminator Class
+    Values:
+        ts_chan: the number of channels in the time series
+        hidden_dim: the inner dimension, a scaler
+        [32,3,178] -> [32,2,30] -> [32,1,1]
+    """
+    def __init__(self, ts_chan=3, hidden_chan=2,kernel_sizes=[20,25],stride=5):
+        super(Discriminator,self).__init__()
+        self.disc = nn.Sequential(
+            self.make_disc_block(ts_chan,hidden_chan,kernel_size=kernel_sizes[0],stride=stride),
+            self.make_disc_block(hidden_chan,1,kernel_size=kernel_sizes[1],stride=stride,final_layer=True),
+        )
+    def make_disc_block(self, input_channels,output_channels,kernel_size=3,stride=1,final_layer=False):
+        if not final_layer:
+            return nn.Sequential(
+                nn.Conv1d(input_channels,output_channels,kernel_size,stride),
+                nn.BatchNorm1d(output_channels),
+                nn.LeakyReLU(0.2, inplace=True),
+            )
+        else:
+            return nn.Sequential(
+                nn.Conv1d(input_channels,output_channels,kernel_size,stride),
+                #nn.BatchNorm1d(output_channels),
+                #nn.Sigmoid()
+                #nn.Tanh()
+                #torch.flatten(),
+                #nn.Linear(output_channels, 1),
+                nn.Sigmoid()
+            )
+    def forward(self,ts):
+        """
+        Function for completing a forward pass of the discriminator: given a time series tensor,
+        returns a 1-dim tensor representing fake/real.
+        
+        Parameters:
+        ts: a time series tensor with dimension(ts_chan)
+        """
+        disc_pred = self.disc(ts)
+        #disc_pred = disc_pred
+        return disc_pred
+    def get_disc(self):
+        return self.disc
+
+class Discriminator_a(nn.Module):
+    """
+    Discriminator Class
+    Values:
+        ts_chan: the number of channels in the time series
+        hidden_dim: the inner dimension, an int
+    """
+    def __init__(self, ts_chan=3, hidden_chan=2, output_chan=1,kernel_sizes=[20,25],stride=5):
+        super(Discriminator_a,self).__init__()
+        self.disc = nn.Sequential(
+            self.make_disc_block(ts_chan,hidden_chan,kernel_size=kernel_sizes[0],stride=stride),
+            self.make_disc_block(hidden_chan,output_chan,kernel_size=kernel_sizes[1],stride=stride,final_layer=True),
+        )
+    def make_disc_block(self, input_channels,output_channels,kernel_size=3,stride=1,final_layer=False):
+        if not final_layer:
+            return nn.Sequential(
+                nn.Conv1d(input_channels,output_channels,kernel_size,stride),
+                nn.BatchNorm1d(output_channels),
+                nn.LeakyReLU(0.2, inplace=True),
+            )
+        else:
+            return nn.Sequential(
+                nn.Conv1d(input_channels,output_channels,kernel_size,stride),
+                #nn.BatchNorm1d(output_channels),
+                nn.Sigmoid()
+                #nn.Tanh()
+            )
+    def forward(self,ts):
+        """
+        Function for completing a forward pass of the discriminator: given a time series tensor,
+        returns a 1-dim tensor representing fake/real.
+        
+        Parameters:
+        ts: a time series tensor with dimension(ts_chan)
+        """
+        disc_pred = self.disc(ts)
+        return disc_pred
+    def get_disc(self):
+        return self.disc
+
+
+class Central_Discriminator(nn.Module):
+    def __init__(self, n_samples, alpha):
+        super(Central_Discriminator, self).__init__()
+        self.model = nn.Sequential(
+            nn.Linear(n_samples, 256),
+            # nn.BatchNorm1d(256),
+            nn.LeakyReLU(alpha),
+            nn.Dropout(0.3),
+            nn.Linear(256, 128),
+            # nn.BatchNorm1d(128),
+            nn.LeakyReLU(alpha),
+            nn.Dropout(0.3),
+            nn.Linear(128, 64),
+            # nn.BatchNorm1d(64),
+            nn.LeakyReLU(alpha),
+            nn.Dropout(0.3),
+            nn.Linear(64, 1),
+            nn.Sigmoid(),
+        )
+
+    def forward(self, x):
+        output = self.model(x)
+        return output
