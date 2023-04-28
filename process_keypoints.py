@@ -36,17 +36,22 @@ JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
             }
 
 def get_array4CS(files, n_time_steps, fps15, window_stride=1, shuffle=True):
-    """Returns a numpy array format : [sample][time_step][joint][axis]"""
+    """Returns a numpy array format : [sample][joint][axis][time_step]"""
     # TODO : implement shuffle
     all_sd3 = []
     for f in files:
         s3d = np.load(f)
+
+        # [time_step][joint][axis] - > [joint][axis][time_step]
+        s3d = np.swapaxes(s3d, 0, 1)
+        s3d = np.swapaxes(s3d, 1, 2)
+
         if f in fps15:
-            s3d = s3d[::2]#Scaling factor for high frame rate
-        if s3d.shape[0] < n_time_steps:
+            s3d = s3d[:,:,::2]#Scaling factor for high frame rate
+        if s3d.shape[2] < n_time_steps:
             print(f'Skipping {f} with shape {s3d.shape} because there is not enough samples')
             continue
-        s3d_sliding = [s3d[i:i+n_time_steps] for i in range(0,s3d.shape[0]-n_time_steps+1,window_stride)]
+        s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
         all_sd3.append(s3d_sliding)
     return np.vstack(all_sd3)
 
