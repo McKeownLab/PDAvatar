@@ -1,3 +1,9 @@
+# Format of the data input for coscigan with joints
+# a numpy file with the following format
+# Discussion : coscigan will get a generator per joint
+# Ideally the data format would be [sample][joint][axis]
+#
+
 from pathlib import Path
 from glob import glob
 import math
@@ -28,6 +34,21 @@ JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
             'right_shoulder': 9, 'right_elbow': 10, 'right_hand' : 11,
             'left_shoulder' : 12, 'left_elbow': 13, 'left_hand': 14,
             }
+
+def get_array4CS(files, n_time_steps, fps15, window_stride=1, shuffle=True):
+    """Returns a numpy array format : [sample][time_step][joint][axis]"""
+    # TODO : implement shuffle
+    all_sd3 = []
+    for f in files:
+        s3d = np.load(f)
+        if f in fps15:
+            s3d = s3d[::2]#Scaling factor for high frame rate
+        if s3d.shape[0] < n_time_steps:
+            print(f'Skipping {f} with shape {s3d.shape} because there is not enough samples')
+            continue
+        s3d_sliding = [s3d[i:i+n_time_steps] for i in range(0,s3d.shape[0]-n_time_steps+1,window_stride)]
+        all_sd3.append(s3d_sliding)
+    return np.vstack(all_sd3)
 
 
 def get_joint_ts(fname, joints, n_time_steps, fps15 = True):
@@ -77,7 +98,7 @@ def create_file4CS(files, joints, n_time_steps, save_name):
     print(list4CS.shape)
 
     # Not the most elegant choice...
-    pd.DataFrame(list4CS).to_csv(save_name, header=None, index=None)
+    #pd.DataFrame(list4CS).to_csv(save_name, header=None, index=None)
     print(f'File for COSCI-GAN saved as {save_name}')
 
 
@@ -92,4 +113,7 @@ if __name__ == "__main__":
     #files2remove = [f.split('_')[-1][:-4] for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
     #print(files2remove)
     #create_file4CS(files, ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
-    create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="../Dataset/right_hand_15fps.csv")
+    #create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="../Dataset/right_hand_15fps.csv")
+    #create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="test.csv")
+    a = get_array4CS(files, n_time_steps=150, fps15=[], window_stride=1, shuffle=True)
+    print(f'a.shape = {a.shape}')
