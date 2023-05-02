@@ -5,7 +5,7 @@ import numpy as np
 import random
 
 from cg import COSCIGAN
-#import report
+import report
 
 def run_with_random(nruns, offset = 0):
     """Run with random parameters within the given interval"""
@@ -16,12 +16,12 @@ def run_with_random(nruns, offset = 0):
     n_samples = 150
     #with_CD = True
     criterion = 'BCE'
-    n_groups = 15
+    n_joints = 15
     #real_data_fraction = 1.
-    noise_len = 32
+    noise_len = 66
     for irun in range(offset, nruns + offset):
-        #num_epochs = random.choice((40, 80, 160))
-        num_epochs = 1
+        num_epochs = 2
+        #num_epochs = random.randint(30, 150)
         batch_size = random.choice((32, 64, 128, 256))
         print(f'batch_size : {batch_size}')
         #LSTM_G = random.choice((True, False))
@@ -43,7 +43,7 @@ def run_with_random(nruns, offset = 0):
         #lstm_nlayer=1
         #print(f'lstm_nlayer : {lstm_nlayer}')
         save_dir = f'../Results/Models/run_{irun}/'
-        full_name = COSCIGAN(n_groups,
+        full_name = COSCIGAN(n_joints,
             #id,
             #expId,
             #dataset,
@@ -72,9 +72,10 @@ def run_with_random(nruns, offset = 0):
         config = {}
         config['noise_len'] = noise_len
         config['n_time_steps'] = n_samples
+        config['n_joints'] = n_joints
         #config['lstm_hidden_dim'] = lstm_hidden_dim
         #config['lstm_nlayer'] = lstm_nlayer
-        #report.experiment_summary(dataset_path, save_dir, model_basename, config, save_dir, summary_path)
+        report.experiment_summary(save_dir, model_basename, config, save_dir, summary_path)
 
 if __name__ == "__main__":
     nruns = 2

@@ -19,7 +19,7 @@ from models.gan3D.gan_conv import Discriminator as Discriminator_conv
 from models.gan3D.gan_conv import Central_Discriminator as Central_Discriminator_conv
 
 
-def COSCIGAN(n_groups,
+def COSCIGAN(n_joints,
              #dataset,
              num_epochs,
              batch_size,
@@ -64,6 +64,7 @@ def COSCIGAN(n_groups,
     """
 
     files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
+    # TODO : fill fps15 list
     data = get_array4CS(files, n_time_steps=150, fps15=[], window_stride=1, shuffle=True)
     tensor_data = torch.tensor(data)
     train_id = torch.tensor(np.zeros(data.shape[0]))
@@ -92,10 +93,10 @@ def COSCIGAN(n_groups,
 
     discriminators = {}
     if True:
-        for i in range(n_groups):
+        for i in range(n_joints):
             discriminators[i] = Discriminator_conv(ts_chan=3)#.apply(initialize_weights)
 
-    for i in range(n_groups):
+    for i in range(n_joints):
     #    discriminators[i] = nn.DataParallel(discriminators[i]).to(device)
         discriminators[i].to(device)  
     ##
@@ -103,10 +104,10 @@ def COSCIGAN(n_groups,
     generators = {}
 
     if True:
-        for i in range(n_groups):
+        for i in range(n_joints):
             generators[i] = Generator_conv(input_dim=noise_len, output_dim=3)#.apply(initialize_weights)
 
-    for i in range(n_groups):
+    for i in range(n_joints):
         #generators[i] = nn.DataParallel(generators[i])
         generators[i].to(device)
 
@@ -125,16 +126,16 @@ def COSCIGAN(n_groups,
     ##
 
     optimizers_D = {}
-    for i in range(n_groups):
+    for i in range(n_joints):
         optimizers_D[i] = torch.optim.Adam(discriminators[i].parameters(), lr=discriminator_lr, betas=[0.5, 0.9])
 
     optimizers_G = {}
-    for i in range(n_groups):
+    for i in range(n_joints):
         optimizers_G[i] = torch.optim.Adam(generators[i].parameters(), lr=generator_lr, betas=[0.5, 0.9])
     ##
 
     if True:
-        central_discriminator = Central_Discriminator_conv(n_samples = n_groups*n_samples*3, alpha = alpha)
+        central_discriminator = Central_Discriminator_conv(n_samples = n_joints*n_samples*3, alpha = alpha)
         #central_discriminator = central_discriminator.apply(initialize_weights)
     
         #central_discriminator = nn.DataParallel(central_discriminator)
@@ -149,7 +150,7 @@ def COSCIGAN(n_groups,
 
 
             signal_group = {}
-            for i in range(n_groups):
+            for i in range(n_joints):
                 #signal_group[i] = signals[:, i*n_samples:(i+1)*n_samples]
                 signal_group[i] = signals[:,i,:,:]
 
@@ -158,7 +159,7 @@ def COSCIGAN(n_groups,
 
             # Generating samples
             generated_samples = {}
-            for i in range(n_groups):
+            for i in range(n_joints):
                 generated_samples[i] = generators[i](shared_noise)#.float()
 
 
@@ -170,7 +171,7 @@ def COSCIGAN(n_groups,
 
             # Data for training the discriminators
             all_samples_group = {}
-            for i in range(n_groups):
+            for i in range(n_joints):
                 all_samples_group[i] = torch.cat(
                     # WARNING THIS IS FOR TESTING
                     (signal_group[i], generated_samples[i])
@@ -181,7 +182,7 @@ def COSCIGAN(n_groups,
             # Training the discriminators
             #outputs_D = {}
             loss_D = {}
-            for i in range(n_groups):
+            for i in range(n_joints):
                 optimizers_D[i].zero_grad()
                 #outputs_D[i] = discriminators[i](all_samples_group[i].float())
 
@@ -209,11 +210,11 @@ def COSCIGAN(n_groups,
                 # Data for central discriminator
                 if True:
 
-                    temp_generated = [generated_samples[i] for i in range(n_groups)]
+                    temp_generated = [generated_samples[i] for i in range(n_joints)]
                     group_generated = torch.cat(temp_generated, dim=2)
                     group_generated = torch.flatten(group_generated, start_dim=-2)
 
-                    temp_real = [signal_group[i] for i in range(n_groups)]
+                    temp_real = [signal_group[i] for i in range(n_joints)]
                     group_real = torch.cat(temp_real, dim=2)
                     group_real = torch.flatten(group_real, start_dim=-2)
 
@@ -249,7 +250,7 @@ def COSCIGAN(n_groups,
             loss_G = {}
 
             # Training one generator at a time
-            for i in range(n_groups):
+            for i in range(n_joints):
                 optimizers_G[i].zero_grad()
                 outputs_G[i] = discriminators[i](generated_samples[i])
                 loss_G_local[i] = loss_function(outputs_G[i], torch.ones_like(outputs_G[i]))
@@ -257,7 +258,7 @@ def COSCIGAN(n_groups,
 
                     generated_samples_new = {}
                     
-                    for j in range(n_groups):
+                    for j in range(n_joints):
                         generated_samples_new[j] = generators[j](shared_noise)
 
                         if i == j:
@@ -265,7 +266,7 @@ def COSCIGAN(n_groups,
                         else:
                             generated_samples_new[j] = generated_samples_new[j].detach().float() # No gradients as we are not training these generators in this iteration
  
-                    temp_group_generated = [generated_samples_new[i] for i in range(n_groups)]
+                    temp_group_generated = [generated_samples_new[i] for i in range(n_joints)]
                     group_generated_new = torch.cat(temp_group_generated, dim=2)
                     group_generated_new = torch.flatten(group_generated_new, start_dim=-2)
                     output_central_discriminator_new = central_discriminator(group_generated_new) 
@@ -280,7 +281,7 @@ def COSCIGAN(n_groups,
                 optimizers_G[i].step()
 
         log_Dict = {}
-        for i in range(n_groups):
+        for i in range(n_joints):
             log_Dict[f'loss_D_{i}'] = loss_D[i].cpu()
             log_Dict[f'loss_G_{i}'] = loss_G[i].cpu()
             
@@ -290,7 +291,7 @@ def COSCIGAN(n_groups,
         #"""
         if epoch % 10 == 0:
             # Saving the models
-            for i in range(n_groups):
+            for i in range(n_joints):
                 #torch.save(generators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Generator_{i}.pt')
                 # torch.save(discriminators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Discriminator_{i}.pt')
                 save_path = save_dir/f'{full_name}_Generator_{i}.pt'
@@ -303,7 +304,7 @@ def COSCIGAN(n_groups,
     # Saving the models
     #save_dir = pathlib.Path(save_dir)
     #save_dir.mkdir(parents=True, exist_ok=True)
-    for i in range(n_groups):
+    for i in range(n_joints):
         #torch.save(generators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Generator_{i}.pt')
         # torch.save(discriminators[i].state_dict(), f'../Results/Models/{name}/{full_name}_Discriminator_{i}.pt')
         save_path = save_dir/f'{full_name}_Generator_{i}.pt'
@@ -312,7 +313,7 @@ def COSCIGAN(n_groups,
 
 if __name__ == "__main__":
     print('testing cg.py')
-    COSCIGAN(n_groups = 1,
+    COSCIGAN(n_joints = 15,
              #dataset = 'right_hand_15fps',
              num_epochs=2,
              batch_size=8,
