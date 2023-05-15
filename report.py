@@ -181,7 +181,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
     # TODO : fill fps15 list
     
-    real_samples = get_array4CS(files, n_time_steps=150, fps15=[], window_stride=1, shuffle=True)
+    real_samples = get_array4CS(files, n_time_steps=150, window_stride=1, shuffle=True)
     # shape is [samples][joint][axis][time_steps]
 
 
@@ -229,7 +229,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     plt.imshow(img_fakes)
 
     # Saving metrics
-    np.savez(f'{save_dir}/metrics.npz', corr_mae_ch1_ch2=corr_results['corr_mae_0_0_0_1'])
+    np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
 
     if summary_path is not None:
         p = PdfPages(summary_path)

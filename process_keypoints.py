@@ -35,7 +35,10 @@ JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
             'left_shoulder' : 12, 'left_elbow': 13, 'left_hand': 14,
             }
 
-def get_array4CS(files, n_time_steps, fps15, window_stride=1, shuffle=True):
+FPS30_FILES = [f'Predictions_{i}.npy' for i in ('S01','S02','S28','S29','S31')]
+
+
+def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
     """Returns a numpy array format : [sample][joint][axis][time_step]"""
     # TODO : implement shuffle
     all_sd3 = []
@@ -46,7 +49,7 @@ def get_array4CS(files, n_time_steps, fps15, window_stride=1, shuffle=True):
         s3d = np.swapaxes(s3d, 0, 1)
         s3d = np.swapaxes(s3d, 1, 2)
 
-        if f in fps15:
+        if Path(f).name in FPS30_FILES:
             s3d = s3d[:,:,::2]#Scaling factor for high frame rate
         if s3d.shape[2] < n_time_steps:
             print(f'Skipping {f} with shape {s3d.shape} because there is not enough samples')
