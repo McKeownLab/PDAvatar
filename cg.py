@@ -65,18 +65,16 @@ def COSCIGAN(n_joints,
 
 
     discriminators = {}
-    if True:
-        for i in range(n_joints):
-            discriminators[i] = Discriminator_conv(ts_chan=3)
+    for i in range(n_joints):
+        discriminators[i] = Discriminator_conv(ts_chan=3)
 
     for i in range(n_joints):
         discriminators[i].to(device)  
 
     generators = {}
 
-    if True:
-        for i in range(n_joints):
-            generators[i] = Generator_conv(input_dim=noise_len, output_dim=3)
+    for i in range(n_joints):
+        generators[i] = Generator_conv(input_dim=noise_len, output_dim=3)
 
     for i in range(n_joints):
         generators[i].to(device)
@@ -95,11 +93,10 @@ def COSCIGAN(n_joints,
     for i in range(n_joints):
         optimizers_G[i] = torch.optim.Adam(generators[i].parameters(), lr=generator_lr, betas=[0.5, 0.9])
 
-    if True:
-        central_discriminator = Central_Discriminator_conv(n_samples = n_joints*n_samples*3, alpha = alpha)
+    central_discriminator = Central_Discriminator_conv(n_samples = n_joints*n_samples*3, alpha = alpha)
     
-        central_discriminator.to(device)
-        optimizer_central_discriminator = torch.optim.Adam(central_discriminator.parameters(), lr=central_discriminator_lr, betas=[0.5, 0.9])
+    central_discriminator.to(device)
+    optimizer_central_discriminator = torch.optim.Adam(central_discriminator.parameters(), lr=central_discriminator_lr, betas=[0.5, 0.9])
 
 
     for epoch in tqdm(range(num_epochs)):
@@ -147,32 +144,28 @@ def COSCIGAN(n_joints,
                 optimizers_D[i].step()
 
 
-            if True:
-                # Data for central discriminator
-                if True:
+            temp_generated = [generated_samples[i] for i in range(n_joints)]
+            group_generated = torch.cat(temp_generated, dim=2)
+            group_generated = torch.flatten(group_generated, start_dim=-2)
 
-                    temp_generated = [generated_samples[i] for i in range(n_joints)]
-                    group_generated = torch.cat(temp_generated, dim=2)
-                    group_generated = torch.flatten(group_generated, start_dim=-2)
-
-                    temp_real = [signal_group[i] for i in range(n_joints)]
-                    group_real = torch.cat(temp_real, dim=2)
-                    group_real = torch.flatten(group_real, start_dim=-2)
+            temp_real = [signal_group[i] for i in range(n_joints)]
+            group_real = torch.cat(temp_real, dim=2)
+            group_real = torch.flatten(group_real, start_dim=-2)
 
 
-                # Training the central discriminator
-                optimizer_central_discriminator.zero_grad()
+            # Training the central discriminator
+            optimizer_central_discriminator.zero_grad()
 
-                cdisc_fake_pred = central_discriminator(group_generated)
-                cdisc_fake_loss = loss_function(cdisc_fake_pred, torch.zeros_like(cdisc_fake_pred))
+            cdisc_fake_pred = central_discriminator(group_generated)
+            cdisc_fake_loss = loss_function(cdisc_fake_pred, torch.zeros_like(cdisc_fake_pred))
 
-                cdisc_real_pred = central_discriminator(group_real)
-                cdisc_real_loss = loss_function(cdisc_real_pred, 0.99*torch.ones_like(cdisc_real_pred))
+            cdisc_real_pred = central_discriminator(group_real)
+            cdisc_real_loss = loss_function(cdisc_real_pred, 0.99*torch.ones_like(cdisc_real_pred))
                 
-                loss_central_discriminator = (cdisc_fake_loss+cdisc_real_loss)/2
+            loss_central_discriminator = (cdisc_fake_loss+cdisc_real_loss)/2
 
-                loss_central_discriminator.backward(retain_graph=True)
-                optimizer_central_discriminator.step()
+            loss_central_discriminator.backward(retain_graph=True)
+            optimizer_central_discriminator.step()
 
 
             # Training the generators
@@ -185,28 +178,25 @@ def COSCIGAN(n_joints,
                 optimizers_G[i].zero_grad()
                 outputs_G[i] = discriminators[i](generated_samples[i])
                 loss_G_local[i] = loss_function(outputs_G[i], torch.ones_like(outputs_G[i]))
-                if True:
 
-                    generated_samples_new = {}
+                generated_samples_new = {}
                     
-                    for j in range(n_joints):
-                        generated_samples_new[j] = generators[j](shared_noise)
+                for j in range(n_joints):
+                    generated_samples_new[j] = generators[j](shared_noise)
 
-                        if i == j:
-                            generated_samples_new[j] = generated_samples_new[j].float()
-                        else:
-                            generated_samples_new[j] = generated_samples_new[j].detach().float() # No gradients as we are not training these generators in this iteration
+                    if i == j:
+                        generated_samples_new[j] = generated_samples_new[j].float()
+                    else:
+                        generated_samples_new[j] = generated_samples_new[j].detach().float() # No gradients as we are not training these generators in this iteration
  
-                    temp_group_generated = [generated_samples_new[i] for i in range(n_joints)]
-                    group_generated_new = torch.cat(temp_group_generated, dim=2)
-                    group_generated_new = torch.flatten(group_generated_new, start_dim=-2)
-                    output_central_discriminator_new = central_discriminator(group_generated_new) 
-                    loss_central_discriminator_new = loss_function(
-                        output_central_discriminator_new, torch.ones_like(output_central_discriminator_new))
+                temp_group_generated = [generated_samples_new[i] for i in range(n_joints)]
+                group_generated_new = torch.cat(temp_group_generated, dim=2)
+                group_generated_new = torch.flatten(group_generated_new, start_dim=-2)
+                output_central_discriminator_new = central_discriminator(group_generated_new) 
+                loss_central_discriminator_new = loss_function(
+                    output_central_discriminator_new, torch.ones_like(output_central_discriminator_new))
                     
-                    loss_G[i] = loss_G_local[i] - gamma[epoch] * loss_central_discriminator_new
-                else:
-                    loss_G[i] = loss_G_local[i]
+                loss_G[i] = loss_G_local[i] - gamma[epoch] * loss_central_discriminator_new
 
                 loss_G[i].backward(retain_graph=True)
                 optimizers_G[i].step()
@@ -216,8 +206,7 @@ def COSCIGAN(n_joints,
             log_Dict[f'loss_D_{i}'] = loss_D[i].cpu()
             log_Dict[f'loss_G_{i}'] = loss_G[i].cpu()
             
-        if True:
-            log_Dict['loss_CD'] = loss_central_discriminator.cpu()
+        log_Dict['loss_CD'] = loss_central_discriminator.cpu()
 
         if epoch % 10 == 0:
             # Saving the models
