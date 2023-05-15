@@ -17,8 +17,7 @@ def run_with_random(nruns, offset = 0):
     n_joints = 15
     noise_len = 66
     for irun in range(offset, nruns + offset):
-        #num_epochs = random.randint(30, 150)
-        num_epochs = 2
+        num_epochs = random.randint(30, 150)
         batch_size = random.choice((32, 64, 128, 256))
         print(f'batch_size : {batch_size}')
         generator_lr = random.uniform(1e-5, 0.0002)

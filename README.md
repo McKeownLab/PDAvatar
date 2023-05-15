@@ -59,7 +59,7 @@ python process_keypoints.py
 
 Then, run the training command
 ```
-python run.py --dataset right_hand_15fps --batch_size 4 --nsamples 150 --Ngroups 3  --nepochs 2
+python run.py
 ```
 
 To run multiple training with different parameters, run the following command
