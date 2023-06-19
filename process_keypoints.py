@@ -56,7 +56,10 @@ def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
             continue
         s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
         all_sd3.append(s3d_sliding)
-    return np.vstack(all_sd3)
+        np_sd3 = np.vstack(all_sd3)
+        np_sd3 = np_sd3[:,2:3,:,:] #Select only right knee for now, axis x
+        # print(np.shape(np.vstack(all_sd3)))
+    return np_sd3
 
 
 def get_joint_ts(fname, joints, n_time_steps, fps15 = True):
@@ -121,7 +124,7 @@ if __name__ == "__main__":
     #files2remove = [f.split('_')[-1][:-4] for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
     #print(files2remove)
     #create_file4CS(files, ('pelvis','right_hip'), n_time_steps = 125, save_name="/home/dmi/Dataset/test.csv")
-    #create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="../Dataset/right_hand_15fps.csv")
+    create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="../Dataset/right_hand_15fps.csv")
     #create_file4CS(files, ('right_hand',), n_time_steps = 150, save_name="test.csv")
-    a = get_array4CS(files, n_time_steps=150, fps15=[], window_stride=1, shuffle=True)
-    print(f'a.shape = {a.shape}')
+    # a = get_array4CS(files, n_time_steps=150, fps15=[], window_stride=1, shuffle=True)
+    # print(f'a.shape = {a.shape}')

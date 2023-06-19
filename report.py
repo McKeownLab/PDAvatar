@@ -28,7 +28,7 @@ def plot_joint(joint_real_samples, save_dir, label, y_lim=(-1.1, 1.1)):
     for row in range(nrows):
         for col in range(ncols):
             real_sample = random.randint(0, joint_real_samples.shape[0] -1)
-            for joint_axis in (0,1,2):
+            for joint_axis in [0,1,2]: ####################################################################################################################################
                 axs[row, col].plot(joint_real_samples[real_sample,joint_axis,:], label=f'axis {joint_axis}')
             axs[row, col].set_ylim(y_lim)
             axs[row, col].grid()
@@ -47,12 +47,12 @@ def plot_fake_joint(generated_samples, save_dir, label, y_lim = (-1.1, 1.1)):
     for row in range(nrows):
         for col in range(ncols):
             fake_sample = random.randint(0, generated_samples.shape[0] -1 )
-            for joint_axis in (0,1,2):
+            for joint_axis in [0,1,2]:####################################################################################################################################
                 axs[row, col].plot(generated_samples[fake_sample, joint_axis, :], label=f'Axis {joint_axis + 1}')
             axs[row, col].set_ylim(y_lim)
             axs[row, col].grid()
             axs[row, col].text(0.1, 0.8, f'Fake Sample # {fake_sample}')
-    fig.suptitle(f'Fake joint {label}')
+    fig.suptitle(f'joint {label}')
     save_path = f'{save_dir}/fake_samples_joint{label}.png'
     fig.savefig(save_path)
     return fig, save_path
@@ -138,7 +138,7 @@ def get_generators(models_directory, model_basename, config, n_groups):
     generator_coscigan = {}
 
     for i in range(n_groups):
-        generator_coscigan[i] = Generator(input_dim=config['noise_len'], output_dim=3)    
+        generator_coscigan[i] = Generator(input_dim=config['noise_len'], output_dim=3)   ################################################################## 
 
     for i in range(n_groups):
         generator_coscigan_temp_dict = torch.load(f'{models_directory}/{model_basename}_{i}.pt', map_location=torch.device('cpu'))
@@ -190,7 +190,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     fake_joint_paths = []
     for joint_i in range(n_joints):
         #fig_fakes, path_fakes = plot_fake_joint(generated_samples = generated_samples_coscigan[joint_i], save_dir=save_dir, label=f'{joint_i}')
-        fig_fakes, path_fakes = plot_joint(generated_samples[:, joint_i, :, :], save_dir=save_dir, label=f'fake_{joint_i}')
+        fig_fakes, path_fakes = plot_fake_joint(generated_samples[:, joint_i, :, :], save_dir=save_dir, label=f'fake_{joint_i}')
         fake_joint_figs.append(fig_fakes)
         fake_joint_paths.append(path_fakes)
 
@@ -199,7 +199,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     # Correlation
     print(f'real_samples.shape : {real_samples.shape}')
     print(f'generated_samples.shape : {generated_samples.shape}')
-    corr_results = plot_catch22_corr(real_samples, generated_samples, (0,0), (0,1), save_dir)
+    # corr_results = plot_catch22_corr(real_samples, generated_samples, (0,0), (0,1), save_dir) ###################################################################################################
     ##fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
     ##fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
 
@@ -218,32 +218,32 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
         return
 
     # Summary image
-    fig_summary = plt.figure(figsize=(10, 7))
-    n_summary_rows = 1
-    n_summary_columns = 2
-    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
-    img_catch22_corr = cv2.imread(corr_results['path_corr'])
-    plt.imshow(img_catch22_corr)
-    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
-    img_fakes = cv2.imread(fake_joint_paths[0])
-    plt.imshow(img_fakes)
+    # fig_summary = plt.figure(figsize=(10, 7))
+    # n_summary_rows = 1
+    # n_summary_columns = 2
+    # fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
+    # img_catch22_corr = cv2.imread(corr_results['path_corr'])
+    # plt.imshow(img_catch22_corr)
+    # fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
+    # img_fakes = cv2.imread(fake_joint_paths[0])
+    # plt.imshow(img_fakes)
 
-    # Saving metrics
-    np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
+    # # Saving metrics
+    # np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
 
-    if summary_path is not None:
-        p = PdfPages(summary_path)
-        fig_summary.savefig(p, format='pdf')
-        fig_nums = plt.get_fignums()  
-        figs = [plt.figure(n) for n in fig_nums]
-        for fig in figs[:-1]:
-            fig.savefig(p, format='pdf')
-        p.close()
-    plt.close('all')
+    # if summary_path is not None:
+    #     p = PdfPages(summary_path)
+    #     fig_summary.savefig(p, format='pdf')
+    #     fig_nums = plt.get_fignums()  
+    #     figs = [plt.figure(n) for n in fig_nums]
+    #     for fig in figs[:-1]:
+    #         fig.savefig(p, format='pdf')
+    #     p.close()
+    # plt.close('all')
 
 if __name__=="__main__":
     #dataset_path = '../Dataset/right_hand_15fps.csv'
-    models_directory = Path('test/')
+    models_directory = Path('../Results/Models')
     model_basename = 'test_Generator'
-    config = {'noise_len':66, 'n_joints': 15, 'n_time_steps': 150}
+    config = {'noise_len':32, 'n_joints': 1, 'n_time_steps': 150}
     experiment_summary(models_directory, model_basename, config, 'summary_test', 'summary_test/test.pdf')

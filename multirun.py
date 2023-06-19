@@ -11,7 +11,7 @@ def run_with_random(nruns, offset = 0):
     """Run with random parameters within the given interval"""
     print(f'Will run {nruns} experiments')
     summary_dir = Path('../Results/summaries')
-    summary_dir.mkdir(parents=True, exist_ok=False)
+    summary_dir.mkdir(parents=True, exist_ok=True)
     n_samples = 150
     criterion = 'BCE'
     n_joints = 15
@@ -51,7 +51,7 @@ def run_with_random(nruns, offset = 0):
         report.experiment_summary(save_dir, model_basename, config, save_dir, summary_path)
 
 if __name__ == "__main__":
-    nruns = 1000
+    nruns = 10
     if len(sys.argv) > 1:
         nruns = int(sys.argv[1])
     run_with_random(nruns)

@@ -66,7 +66,7 @@ def COSCIGAN(n_joints,
 
     discriminators = {}
     for i in range(n_joints):
-        discriminators[i] = Discriminator_conv(ts_chan=3)
+        discriminators[i] = Discriminator_conv(ts_chan=3)                               #################################
 
     for i in range(n_joints):
         discriminators[i].to(device)  
@@ -74,7 +74,7 @@ def COSCIGAN(n_joints,
     generators = {}
 
     for i in range(n_joints):
-        generators[i] = Generator_conv(input_dim=noise_len, output_dim=3)
+        generators[i] = Generator_conv(input_dim=noise_len, output_dim=3)               #################################
 
     for i in range(n_joints):
         generators[i].to(device)
@@ -93,7 +93,7 @@ def COSCIGAN(n_joints,
     for i in range(n_joints):
         optimizers_G[i] = torch.optim.Adam(generators[i].parameters(), lr=generator_lr, betas=[0.5, 0.9])
 
-    central_discriminator = Central_Discriminator_conv(n_samples = n_joints*n_samples*3, alpha = alpha)
+    central_discriminator = Central_Discriminator_conv(n_samples = n_joints*n_samples*3, alpha = alpha) ################################# 
     
     central_discriminator.to(device)
     optimizer_central_discriminator = torch.optim.Adam(central_discriminator.parameters(), lr=central_discriminator_lr, betas=[0.5, 0.9])
@@ -197,9 +197,13 @@ def COSCIGAN(n_joints,
                     output_central_discriminator_new, torch.ones_like(output_central_discriminator_new))
                     
                 loss_G[i] = loss_G_local[i] - gamma[epoch] * loss_central_discriminator_new
-
                 loss_G[i].backward(retain_graph=True)
                 optimizers_G[i].step()
+
+            print('Gen loss: ', loss_G[i])
+            print('Disc loss: ', loss_D[i])
+            print(loss_central_discriminator)
+
 
         log_Dict = {}
         for i in range(n_joints):
