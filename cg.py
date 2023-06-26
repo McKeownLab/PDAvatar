@@ -29,6 +29,7 @@ def COSCIGAN(n_joints,
              central_discriminator_lr = 0.0001,
              gamma_value=5.0,
              noise_len=66,
+             window_stride=1,
              save_dir='test/'):
 
     full_name = f'test'
@@ -42,7 +43,7 @@ def COSCIGAN(n_joints,
 
 
     files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
-    data = get_array4CS(files, n_time_steps=150, window_stride=1, shuffle=True)
+    data = get_array4CS(files, n_time_steps=150, window_stride=window_stride, shuffle=True)
     tensor_data = torch.tensor(data)
     train_id = torch.tensor(np.zeros(data.shape[0]))
     train_tensor = torch.utils.data.TensorDataset(tensor_data, train_id) 

@@ -12,6 +12,7 @@ parser.add_argument('--dlr', type=float, default=0.00005)
 parser.add_argument('--cdlr', type=float, default=0.000001)
 parser.add_argument('--gamma', type=float, default=0.0)
 parser.add_argument('--noise_len', type=int, default=32)
+parser.add_argument('--window_stride', type=int, default=1)
 parser.add_argument('--save_dir', type=str, default='../Results/Models/')
 
 n_joints = parser.parse_args().njoints
@@ -24,6 +25,7 @@ discriminator_lr = parser.parse_args().dlr
 central_discriminator_lr = parser.parse_args().cdlr
 gamma = parser.parse_args().gamma
 noise_len = parser.parse_args().noise_len
+window_stride = parser.parse_args().window_stride
 save_dir = parser.parse_args().save_dir
 
 
@@ -37,4 +39,5 @@ COSCIGAN(n_joints,
         central_discriminator_lr=central_discriminator_lr,
         gamma_value=gamma,
         noise_len=noise_len,
+        window_stride=window_stride,
         save_dir=save_dir)
