@@ -35,6 +35,25 @@ class Generator(nn.Module):
     def get_gen(self):
         return self.gen
 
+class LSTMGenerator(nn.Module):
+    """Generator with LSTM"""
+    def __init__(self, latent_dim, ts_dim, channels, hidden_dim=256, num_layers=2, bidirectional=True):
+        super(LSTMGenerator, self).__init__()
+
+        self.ts_dim = ts_dim
+        self.hidden_dim = hidden_dim
+        self.channels = channels
+
+        self.lstm = nn.LSTM(latent_dim, hidden_dim, num_layers, batch_first=True)
+        self.linear = nn.Linear(hidden_dim, ts_dim)
+
+    def forward(self, x):
+        x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
+        out, _ = self.lstm(x)
+        out = self.linear(out.view(x.size(0) * x.size(1), self.hidden_dim))
+        out = out.view(x.size(0), self.channels, self.ts_dim//self.channels)
+        return out
+
 class Discriminator(nn.Module):
     """
     Discriminator Class
@@ -79,6 +98,23 @@ class Discriminator(nn.Module):
         return disc_pred
     def get_disc(self):
         return self.disc
+
+class LSTMDiscriminator(nn.Module):
+    """Discriminator with LSTM"""
+    def __init__(self, ts_dim, hidden_dim=256, num_layers=1, bidirectional=True):
+        super(LSTMDiscriminator, self).__init__()
+        
+        self.hidden_dim = hidden_dim
+
+        self.lstm = nn.LSTM(ts_dim, hidden_dim, num_layers, batch_first=True)
+        self.linear = nn.Sequential(nn.Linear(hidden_dim, 1), nn.Sigmoid())
+
+    def forward(self, x):
+        x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
+        out, _ = self.lstm(x)
+        out = self.linear(out.view(x.size(0) * x.size(1), self.hidden_dim))
+        out = out.view(x.size(0),x.size(1))
+        return out
 
 class Discriminator_a(nn.Module):
     """

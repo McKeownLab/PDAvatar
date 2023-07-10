@@ -1,24 +1,32 @@
 import argparse
+from report import experiment_summary
 from cg import COSCIGAN
+from pathlib import Path
+from multirun import run_with_range, run_with_random
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--njoints', type=int, default=15)
 parser.add_argument('--nepochs', type=int, default=2)
-parser.add_argument('--batch_size', type=int, default=512)
+parser.add_argument('--batch_size', type=int, default=128)
 parser.add_argument('--nsamples', type=int, default=150)
+parser.add_argument('--naxes', type=int, default=3)
 parser.add_argument('--criterion', type=str, default='BCE')
-parser.add_argument('--glr', type=float, default=0.00005)
-parser.add_argument('--dlr', type=float, default=0.00005)
-parser.add_argument('--cdlr', type=float, default=0.000001)
-parser.add_argument('--gamma', type=float, default=0.0)
+parser.add_argument('--glr', type=float, default=0.001)
+parser.add_argument('--dlr', type=float, default=0.001)
+parser.add_argument('--cdlr', type=float, default=0.0001)
+parser.add_argument('--gamma', type=float, default=0.5)
 parser.add_argument('--noise_len', type=int, default=32)
 parser.add_argument('--window_stride', type=int, default=1)
 parser.add_argument('--save_dir', type=str, default='../Results/Models/')
+parser.add_argument('--runrange', action='store_true')
+parser.add_argument('--multirun', action='store_true')
+# TODO: #Add options for multi run, or range of parameters
 
 n_joints = parser.parse_args().njoints
 num_epochs = parser.parse_args().nepochs
 batch_size = parser.parse_args().batch_size
 n_samples = parser.parse_args().nsamples
+n_axes = parser.parse_args().naxes
 criterion = parser.parse_args().criterion
 generator_lr = parser.parse_args().glr
 discriminator_lr = parser.parse_args().dlr
@@ -27,12 +35,26 @@ gamma = parser.parse_args().gamma
 noise_len = parser.parse_args().noise_len
 window_stride = parser.parse_args().window_stride
 save_dir = parser.parse_args().save_dir
+runrange = parser.parse_args().runrange
+multirun = parser.parse_args().multirun
 
+config = vars(parser.parse_args())
+models_directory = Path('../Results/Models')
+model_basename = 'test_Generator'
+
+if runrange:
+    run_with_range(config, nruns=10, param_min=1, step = 10) #Testing windowstride only for now
+    raise SystemExit(0)
+
+if multirun:
+    run_with_random(config, nruns=25)
+    raise SystemExit(0)
 
 COSCIGAN(n_joints,
         num_epochs,
         batch_size,
         n_samples,
+        n_axes,
         criterion=criterion,
         generator_lr=generator_lr,
         discriminator_lr=discriminator_lr,
@@ -41,3 +63,7 @@ COSCIGAN(n_joints,
         noise_len=noise_len,
         window_stride=window_stride,
         save_dir=save_dir)
+
+
+experiment_summary(models_directory, model_basename, config, 'summary_test', 'summary_test/test.pdf')
+
