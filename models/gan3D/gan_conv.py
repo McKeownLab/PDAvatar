@@ -37,7 +37,7 @@ class Generator(nn.Module):
 
 class LSTMGenerator(nn.Module):
     """Generator with LSTM"""
-    def __init__(self, latent_dim, ts_dim, channels, hidden_dim=256, num_layers=2, bidirectional=True):
+    def __init__(self, latent_dim, ts_dim, channels, hidden_dim=256, num_layers=3, bidirectional=True):
         super(LSTMGenerator, self).__init__()
 
         self.ts_dim = ts_dim
@@ -101,7 +101,7 @@ class Discriminator(nn.Module):
 
 class LSTMDiscriminator(nn.Module):
     """Discriminator with LSTM"""
-    def __init__(self, ts_dim, hidden_dim=256, num_layers=1, bidirectional=True):
+    def __init__(self, ts_dim, hidden_dim=256, num_layers=2, bidirectional=True):
         super(LSTMDiscriminator, self).__init__()
         
         self.hidden_dim = hidden_dim

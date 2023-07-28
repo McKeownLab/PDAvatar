@@ -199,14 +199,14 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
 
 
 
-    # Correlation
-    print(f'real_samples.shape : {real_samples.shape}')
-    print(f'generated_samples.shape : {generated_samples.shape}')
-    for joint_i in range(n_joints):
-        for joint_j in range(joint_i,n_joints):
-            for axis_i in range(n_axes):
-                for axis_j in range(axis_i, n_axes):
-                    corr_results = plot_catch22_corr(real_samples, generated_samples, (joint_i,axis_i), (joint_j,axis_j), save_dir) ###################################################################################################
+    # # Correlation
+    # print(f'real_samples.shape : {real_samples.shape}')
+    # print(f'generated_samples.shape : {generated_samples.shape}')
+    # for joint_i in range(n_joints):
+    #     for joint_j in range(joint_i,n_joints):
+    #         for axis_i in range(n_axes):
+    #             for axis_j in range(axis_i, n_axes):
+    #                 corr_results = plot_catch22_corr(real_samples, generated_samples, (joint_i,axis_i), (joint_j,axis_j), save_dir) ###################################################################################################
 
     ##fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
     ##fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
@@ -226,28 +226,28 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
         return
 
     # Summary image
-    fig_summary = plt.figure(figsize=(10, 7))
-    n_summary_rows = 1
-    n_summary_columns = 2
-    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
-    img_catch22_corr = cv2.imread(corr_results['path_corr'])
-    plt.imshow(img_catch22_corr)
-    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
-    img_fakes = cv2.imread(fake_joint_paths[0])
-    plt.imshow(img_fakes)
+    # fig_summary = plt.figure(figsize=(10, 7))
+    # n_summary_rows = 1
+    # n_summary_columns = 2
+    # fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
+    # img_catch22_corr = cv2.imread(corr_results['path_corr'])
+    # plt.imshow(img_catch22_corr)
+    # fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
+    # img_fakes = cv2.imread(fake_joint_paths[0])
+    # plt.imshow(img_fakes)
 
-    # Saving metrics
-    # np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
+    # # Saving metrics
+    # # np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
 
-    if summary_path is not None:
-        p = PdfPages(summary_path)
-        fig_summary.savefig(p, format='pdf')
-        fig_nums = plt.get_fignums()  
-        figs = [plt.figure(n) for n in fig_nums]
-        for fig in figs[:-1]:
-            fig.savefig(p, format='pdf')
-        p.close()
-    plt.close('all')
+    # if summary_path is not None:
+    #     p = PdfPages(summary_path)
+    #     fig_summary.savefig(p, format='pdf')
+    #     fig_nums = plt.get_fignums()  
+    #     figs = [plt.figure(n) for n in fig_nums]
+    #     for fig in figs[:-1]:
+    #         fig.savefig(p, format='pdf')
+    #     p.close()
+    # plt.close('all')
 
     print(config)
     with open(save_dir+'/params.txt', 'w') as f:

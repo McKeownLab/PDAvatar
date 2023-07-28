@@ -47,7 +47,7 @@ if runrange:
     raise SystemExit(0)
 
 if multirun:
-    run_with_random(config, nruns=25)
+    run_with_random(config, nruns=25, offset=25)
     raise SystemExit(0)
 
 COSCIGAN(n_joints,

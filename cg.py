@@ -202,7 +202,7 @@ def COSCIGAN(n_joints,
  
                 temp_group_generated = [generated_samples_new[i] for i in range(n_joints)]
                 group_generated_new = torch.cat(temp_group_generated, dim=2)
-                group_generated_new = torch.flatten(group_generated_new, start_dim=-2)
+                group_generated_new = torch.flatten(group_generated_new, start_dim=1)
                 output_central_discriminator_new = central_discriminator(group_generated_new) 
                 loss_central_discriminator_new = loss_function(
                     output_central_discriminator_new, torch.ones_like(output_central_discriminator_new))

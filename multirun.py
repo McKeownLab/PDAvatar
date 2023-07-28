@@ -13,15 +13,17 @@ def run_with_random(config, nruns, offset = 0):
     summary_dir = Path('../Results/random_variable_summaries')
     summary_dir.mkdir(parents=True, exist_ok=True)
     n_samples = config['nsamples']
+    n_axes = config['naxes']
     criterion = 'BCE'
     n_joints = config['njoints']
-    noise_len = config['noise_len']
     for irun in range(offset, nruns + offset):
         num_epochs = random.randint(50, 150)
         config['nepochs'] = num_epochs
         batch_size = random.choice((32, 64, 128, 256))
         config['batch_size'] = batch_size
         print(f'batch_size : {batch_size}')
+        noise_len = random.choice(32, 64, 128)
+        config['noise_len'] = noise_len
         generator_lr = random.uniform(1e-5, 0.0002)
         config['glr'] = generator_lr
         print(f'generator_lr : {generator_lr}')
@@ -31,14 +33,15 @@ def run_with_random(config, nruns, offset = 0):
         central_discriminator_lr = random.uniform(2e-6, 0.002)
         config['cdlr'] = central_discriminator_lr
         print(f'central_discriminator_lr : {central_discriminator_lr}')
-        gamma = random.uniform(0.5, 10)
-        config['gamma'] = gamma
+        gamma = random.uniform(0.0, 10)
+        config['gamma'] = 0
         print(f'gamma : {gamma}')
         save_dir = f'../Results/Models/run_{irun}/'
         full_name = COSCIGAN(n_joints,
             num_epochs,
             batch_size,
             n_samples,
+            n_axes,
             criterion=criterion,
             generator_lr=generator_lr,
             discriminator_lr=discriminator_lr,
