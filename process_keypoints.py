@@ -57,7 +57,7 @@ def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
         s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
         all_sd3.append(s3d_sliding)
         np_sd3 = np.vstack(all_sd3)
-        np_sd3 = np_sd3[:,5:7,0:3,:] #Select only right knee for now, axis x
+        np_sd3 = np_sd3[:,0:9,0:3,:] #Select only right knee for now, axis x
         # np_sd3 = np_sd3.transpose([0,2,1,3])
 
         # dummy = np.zeros((1,150))

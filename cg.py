@@ -79,7 +79,7 @@ def COSCIGAN(n_joints,
     generators = {}
 
     for i in range(n_joints):
-        generators[i] = Generator(latent_dim=noise_len, ts_dim=n_samples*n_axes, channels=n_axes, hidden_dim=256, num_layers=1)              #################################
+        generators[i] = Generator(latent_dim=noise_len, ts_dim=n_samples*n_axes, channels=n_axes, hidden_dim=512, num_layers=1)              #################################
         # generators[i] = Generator_conv(input_dim=noise_len, output_dim=3)                            #################################
 
     for i in range(n_joints):

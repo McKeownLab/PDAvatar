@@ -50,19 +50,19 @@ if multirun:
     run_with_random(config, nruns=25, offset=25)
     raise SystemExit(0)
 
-COSCIGAN(n_joints,
-        num_epochs,
-        batch_size,
-        n_samples,
-        n_axes,
-        criterion=criterion,
-        generator_lr=generator_lr,
-        discriminator_lr=discriminator_lr,
-        central_discriminator_lr=central_discriminator_lr,
-        gamma_value=gamma,
-        noise_len=noise_len,
-        window_stride=window_stride,
-        save_dir=save_dir)
+# COSCIGAN(n_joints,
+#         num_epochs,
+#         batch_size,
+#         n_samples,
+#         n_axes,
+#         criterion=criterion,
+#         generator_lr=generator_lr,
+#         discriminator_lr=discriminator_lr,
+#         central_discriminator_lr=central_discriminator_lr,
+#         gamma_value=gamma,
+#         noise_len=noise_len,
+#         window_stride=window_stride,
+#         save_dir=save_dir)
 
 
 experiment_summary(models_directory, model_basename, config, 'summary_test', 'summary_test/test.pdf')

@@ -43,15 +43,33 @@ class LSTMGenerator(nn.Module):
         self.ts_dim = ts_dim
         self.hidden_dim = hidden_dim
         self.channels = channels
+        
 
         self.lstm = nn.LSTM(latent_dim, hidden_dim, num_layers, batch_first=True)
+        self.conv1d = nn.Conv1d(1, 3, 5, padding='same')
         self.linear = nn.Linear(hidden_dim, ts_dim)
 
+        # self.conv1d2 = nn.Conv1d(1, 3, 5, padding='same')
+
+
     def forward(self, x):
+        # print(x.shape)
         x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
+        # print(x.shape)
         out, _ = self.lstm(x)
-        out = self.linear(out.view(x.size(0) * x.size(1), self.hidden_dim))
+        # print(out.shape)
+        out = self.linear(out.view(x.size(0) , self.hidden_dim))
+        # print(out.shape)
         out = out.view(x.size(0), self.channels, self.ts_dim//self.channels)
+        # print(out.shape)
+
+
+        # x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
+        # out, _ = self.lstm(x)
+        # out = self.conv1d(out)
+        # out = self.linear(out.view(out.size(0), out.size(1)*out.size(2)))
+        # out = out.view(x.size(0), self.channels, self.ts_dim//self.channels)
+        
         return out
 
 class Discriminator(nn.Module):
