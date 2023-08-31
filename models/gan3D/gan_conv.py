@@ -37,38 +37,38 @@ class Generator(nn.Module):
 
 class LSTMGenerator(nn.Module):
     """Generator with LSTM"""
-    def __init__(self, latent_dim, ts_dim, channels, hidden_dim=256, num_layers=3, bidirectional=True):
+    def __init__(self, latent_dim, ts_dim, channels, hidden_dim=256, num_layers=2, bidirectional=True):
         super(LSTMGenerator, self).__init__()
 
         self.ts_dim = ts_dim
         self.hidden_dim = hidden_dim
         self.channels = channels
         
-
         self.lstm = nn.LSTM(latent_dim, hidden_dim, num_layers, batch_first=True)
         self.conv1d = nn.Conv1d(1, 3, 5, padding='same')
         self.linear = nn.Linear(hidden_dim, ts_dim)
 
-        # self.conv1d2 = nn.Conv1d(1, 3, 5, padding='same')
+        #alternative arch
+        # self.linear = nn.Linear(latent_dim, 150)
+        # self.lstm = nn.LSTM(1, 3, num_layers, batch_first=True)
 
 
     def forward(self, x):
         # print(x.shape)
         x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
-        # print(x.shape)
-        out, _ = self.lstm(x)
-        # print(out.shape)
+        out, _ = self.lstm(x) #batch, seq, channels
         out = self.linear(out.view(x.size(0) , self.hidden_dim))
-        # print(out.shape)
-        out = out.view(x.size(0), self.channels, self.ts_dim//self.channels)
-        # print(out.shape)
+        out = out.view(x.size(0), self.channels, self.ts_dim//self.channels) #(batch, axis, seq)
+        # print('gen shape: ', out.shape)
 
-
-        # x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
+        #alternative arch
+        # # x is (batch, noise_len, 1)
+        # x = x.view(x.shape[0],x.shape[1])
+        # x = self.linear(x)
+        # x = x.view(x.shape[0],x.shape[1],1)
         # out, _ = self.lstm(x)
-        # out = self.conv1d(out)
-        # out = self.linear(out.view(out.size(0), out.size(1)*out.size(2)))
-        # out = out.view(x.size(0), self.channels, self.ts_dim//self.channels)
+        # out = out.transpose(2,1)
+        # # print('gen shape: ', out.shape)
         
         return out
 
@@ -125,14 +125,27 @@ class LSTMDiscriminator(nn.Module):
         self.hidden_dim = hidden_dim
 
         self.lstm = nn.LSTM(ts_dim, hidden_dim, num_layers, batch_first=True)
-        self.linear = nn.Sequential(nn.Linear(hidden_dim, 1), nn.Sigmoid())
+        self.linear = nn.Sequential(nn.Linear(hidden_dim, 1), nn.Sigmoid()) 
+        self.linear_alt = nn.Linear(hidden_dim, 1)
+        self.linear_alt2 = nn.Sequential(nn.Linear(150, 1),nn.Sigmoid())
 
     def forward(self, x):
-        x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
+        x = x.reshape(x.shape[0],1,-1)
         out, _ = self.lstm(x)
         out = self.linear(out.view(x.size(0) * x.size(1), self.hidden_dim))
         out = out.view(x.size(0),x.size(1))
+        # print('disc shape: ',out.shape)
         return out
+
+        #alt arch
+        # x = x.transpose(2,1) #x = (batch, seq, features)
+        # out, _ = self.lstm(x) #out = (batch, seq, hidden_dim)
+        # out = self.linear_alt(out)[:,:,0] #out = (batch, seq,1)
+        # out = self.linear_alt2(out) #out = (batch,1)
+        # # print('disc shape: ',out.shape)
+        # return out
+
+
 
 class Discriminator_a(nn.Module):
     """
@@ -179,18 +192,22 @@ class Central_Discriminator(nn.Module):
     def __init__(self, n_samples, alpha):
         super(Central_Discriminator, self).__init__()
         self.model = nn.Sequential(
-            nn.Linear(n_samples, 256),
+            nn.Linear(n_samples, 512),
             # nn.BatchNorm1d(256),
             nn.LeakyReLU(alpha),
-            nn.Dropout(0.3),
+            # nn.Dropout(0.1),
+            nn.Linear(512, 256),
+            # nn.BatchNorm1d(256),
+            nn.LeakyReLU(alpha),
+            # nn.Dropout(0.1),
             nn.Linear(256, 128),
             # nn.BatchNorm1d(128),
             nn.LeakyReLU(alpha),
-            nn.Dropout(0.3),
+            # nn.Dropout(0.1),
             nn.Linear(128, 64),
             # nn.BatchNorm1d(64),
             nn.LeakyReLU(alpha),
-            nn.Dropout(0.3),
+            # nn.Dropout(0.1),
             nn.Linear(64, 1),
             nn.Sigmoid(),
         )

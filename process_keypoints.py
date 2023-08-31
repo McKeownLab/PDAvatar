@@ -57,13 +57,14 @@ def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
         s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
         all_sd3.append(s3d_sliding)
         np_sd3 = np.vstack(all_sd3)
-        np_sd3 = np_sd3[:,0:9,0:3,:] #Select only right knee for now, axis x
-        # np_sd3 = np_sd3.transpose([0,2,1,3])
+        np_sd3 = np_sd3[:,4:7,0:3,:]/2 #Select only right knee for now, axis x
 
-        # dummy = np.zeros((1,150))
+        # dummy = np.zeros((3,150))
         # dummy[0,:] = np.array([np.cos(i*2*np.pi/50) for i in range(150)])
-        # dummy = np.broadcast_to(dummy, (1000,2,3,150))
-        # np_sd3 = dummy
+        # dummy[1,:] = np.array([np.cos((i+35)*2*np.pi/50)+0.5 for i in range(150)])
+        # dummy[2,:] = np.array([dummy[0,i] + np.cos((i+55)*2*np.pi/50)-0.2 for i in range(150)])
+        # dummy = np.broadcast_to(dummy, (1000,3,3,150))
+        # np_sd3 = dummy/2
 
         # print(np.shape(np.vstack(all_sd3)))
     return np_sd3
@@ -125,7 +126,7 @@ if __name__ == "__main__":
     #files = ("../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy", "../Dataset/parkinson/outputs_finetuned/Predictions_S01.npy")
     # fps30files = ('S01','S02','S28','S29','S31')
     #fps30files = ()
-    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
+    files = [f for f in glob("../Data/Predictions_S*.npy")]
     files = sorted(files)
     #print(sorted(files))
     #files2remove = [f.split('_')[-1][:-4] for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]

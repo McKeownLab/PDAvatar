@@ -47,13 +47,13 @@ def anim(x_t,filename):
 
     stick_defines = [
         (0, 1), #H-LH
-        (0, 4), #H-RH
+        # (0, 4), #H-RH
         (1, 2), #LH-LK
-        (2, 3), #LK-LA
-        (4, 5), #RH-RK
-        (5, 6), #RK-RA
-        (0, 7), #H-C
-        (7, 8) #C-N
+        # (2, 3), #LK-LA
+        # (4, 5), #RH-RK
+        # (5, 6), #RK-RA
+        # (0, 7), #H-C
+        # (7, 8) #C-N
     ]
 
     stick_lines = [ax.plot([], [], [], 'k-')[0] for _ in stick_defines]
@@ -70,10 +70,10 @@ def anim(x_t,filename):
     def init():
         for line, pt in zip(lines, pts):
             # trajectory lines
-            line.set_data([], [])
+            line.set_data_3d([], [], [])
             line.set_3d_properties([])
             # points
-            pt.set_data([], [])
+            pt.set_data_3d([], [], [])
             pt.set_3d_properties([])
         return lines + pts + stick_lines
 
@@ -83,18 +83,22 @@ def anim(x_t,filename):
         i = (1 * i) % x_t.shape[1]
 
         for line, pt, xi in zip(lines, pts, x_t):
-            x, y, z = xi[:i].T # note ordering of points to line up with true exogenous registration (x,z,y)
+            x, z, y = xi[:i].T # note ordering of points to line up with true exogenous registration (x,z,y)
             pt.set_data(x[-1:], y[-1:])
-            pt.set_3d_properties(z[-1:])
+            pt.set_3d_properties(-z[-1:])
 
         for stick_line, (sp, ep) in zip(stick_lines, stick_defines):
-            stick_line._verts3d = x_t[[sp,ep], i, :].T.tolist()
+            sub = x_t[[sp,ep], i, :].T
+            sub[[1,2],:] = sub[[2,1],:] #swapping y and z axes
+            sub[2,:] = -sub[2,:] #inverting z
+            stick_line._verts3d = sub.tolist()
 
         ax.view_init(30, 0.3 * i)
         fig.canvas.draw()
         return lines + pts + stick_lines
 
     # instantiate the animator.
+    fig.show()
     anim = animation.FuncAnimation(fig, animate, init_func=init, frames=None, interval=30, blit=True)
     # saving to m4 using ffmpeg writer
     writervideo = animation.PillowWriter(fps=15)
@@ -109,13 +113,13 @@ def plot_joint(joint_real_samples, n_axes, save_dir, label, y_lim=(-1.1, 1.1)):
     for row in range(nrows):
         for col in range(ncols):
             real_sample = random.randint(0, joint_real_samples.shape[0] -1)
-            for joint_axis in range(n_axes): ####################################################################################################################################
-                axs[row, col].plot(joint_real_samples[real_sample,joint_axis,:], label=f'axis {joint_axis}')
+            for joint_axis in range(n_axes): #################################################
+                axs[row, col].plot(joint_real_samples[real_sample,joint_axis,:], label='axis {}'.format(joint_axis))
             axs[row, col].set_ylim(y_lim)
             axs[row, col].grid()
-            axs[row, col].text(0.1, 0.8, f'Real Sample # {real_sample}')
-    fig.suptitle(f'joint {label}')
-    save_path = f'{save_dir}/samples_{label}.png'
+            axs[row, col].text(0.1, 0.8, 'Real Sample # {}'.format(real_sample))
+    fig.suptitle('joint {}'.format(label))
+    save_path = '{}/samples_{}.png'.format(save_dir,label)
     fig.savefig(save_path)
     return fig, save_path
 
@@ -128,13 +132,13 @@ def plot_fake_joint(generated_samples, naxes, save_dir, label, y_lim = (-1.1, 1.
     for row in range(nrows):
         for col in range(ncols):
             fake_sample = random.randint(0, generated_samples.shape[0] -1 )
-            for joint_axis in range(naxes):####################################################################################################################################
-                axs[row, col].plot(generated_samples[fake_sample, joint_axis, :], label=f'Axis {joint_axis + 1}')
+            for joint_axis in range(naxes): #################################
+                axs[row, col].plot(generated_samples[fake_sample, joint_axis, :], label='Axis {}'.format(joint_axis + 1))
             axs[row, col].set_ylim(y_lim)
             axs[row, col].grid()
-            axs[row, col].text(0.1, 0.8, f'Fake Sample # {fake_sample}')
-    fig.suptitle(f'joint {label}')
-    save_path = f'{save_dir}/fake_samples_joint{label}.png'
+            axs[row, col].text(0.1, 0.8, 'Fake Sample # {}'.format(fake_sample))
+    fig.suptitle('joint {}'.format(label))
+    save_path = '{}/fake_samples_joint{}.png'.format(save_dir,label)
     fig.savefig(save_path)
     return fig, save_path
 
@@ -151,8 +155,8 @@ def plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir):
     corr_fake_01 = get_catch22_corr_fake(generated_samples_coscigan, ch1, ch2)
     fig = plt.figure()
     sns.heatmap(corr_fake_01,vmin=-1, vmax=1, annot=False, cmap="vlag")
-    _ = plt.title(f"Catch22 fake CH{ch1} vs CH{ch2}")
-    save_path = f'{save_dir}/catch22_fake_CH{ch1}vsCH{ch2}.png'
+    _ = plt.title("Catch22 fake CH{} vs CH{}".format(ch1,ch2))
+    save_path = '{}/catch22_fake_CH{}vsCH{}.png'.format(save_dir,ch1,ch2)
     plt.savefig(save_path)
     return fig, save_path
 
@@ -171,8 +175,8 @@ def plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir):
     corr_real_01 = get_catch22_corr_real(df, 0, 1, n_time_steps)
     fig = plt.figure()
     sns.heatmap(corr_real_01,vmin=-1, vmax=1, annot=False, cmap="vlag")
-    _ = plt.title(f"Catch22 real CH{ch1} vs CH{ch2}")
-    plt.savefig(f'{save_dir}/catch22_real_CH{ch1}vsCH{ch2}.png')
+    _ = plt.title("Catch22 real CH{} vs CH{}".format(ch1,ch2))
+    plt.savefig('{}/catch22_real_CH{}vsCH{}.png'.format(save_dir,ch1,ch2))
     return fig
 
 def plot_catch22_corr(real_samples, generated_samples, joint_ax1, joint_ax2, save_dir):
@@ -184,7 +188,7 @@ def plot_catch22_corr(real_samples, generated_samples, joint_ax1, joint_ax2, sav
     # Correlations
     corr_real = get_catch22_corr(real_samples, joint_ax1, joint_ax2)
 
-    print(f'Plotting joint {joint_ax1[0]}, axis {joint_ax1[1]}, with joint {joint_ax2[0]}, axis {joint_ax2[1]}')
+    print('Plotting joint {}, axis {}, with joint {}, axis {}'.format(joint_ax1[0],joint_ax1[1],joint_ax2[0],joint_ax2[1]))
     corr_fake = get_catch22_corr(generated_samples, joint_ax1, joint_ax2)
     # print(f'until here {corr_fake.shape}')
     #return -1
@@ -202,28 +206,29 @@ def plot_catch22_corr(real_samples, generated_samples, joint_ax1, joint_ax2, sav
     #fig_corr_diff = plt.figure()
     #sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag")
     g1 = sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag",cbar=False,ax=ax1)
-    ax1.set_title(f"Real - Fake \n MAE = {corr_mae:0.3f}")
-    ax1.set_ylabel(f'joint{joint_ax1[0]}, axis{joint_ax1[1]}')
-    ax1.set_xlabel(f'joint{joint_ax2[0]}, axis{joint_ax2[1]}')
+    ax1.set_title("Real - Fake \n MAE = %0.3f" % corr_mae)
+    ax1.set_ylabel('joint{}, axis{}'.format(joint_ax1[0],joint_ax1[1]))
+    ax1.set_xlabel('joint{}, axis{}'.format(joint_ax2[0],joint_ax2[1]))
     g2 = sns.heatmap(corr_fake,vmin=-1, vmax=1, annot=False, cmap="vlag",cbar=False,ax=ax2)
     ax2.set_title("Fake")
     g2.set_yticks([])
     g3 = sns.heatmap(corr_real,vmin=-1, vmax=1, annot=False, cmap="vlag",ax=ax3, cbar_ax=axcb)
     ax3.set_title("Real")
     g3.set_yticks([])
-    path_corr = f'{save_dir}/catch22_joint{joint_ax1[0]}_ax{joint_ax1[1]}_VS_joint{joint_ax2[0]}_ax{joint_ax2[1]}.png'
+    path_corr = '{}/catch22_joint{}_ax{}_VS_joint{}_ax{}.png'.format(save_dir, joint_ax1[0], joint_ax1[1], joint_ax2[0],joint_ax2[1])
     plt.savefig(path_corr)
-    return {'fig_corr' : fig_corr, 'path_corr' : path_corr, f'corr_mae_{joint_ax1[0]}_{joint_ax1[1]}_{joint_ax2[0]}_{joint_ax2[1]}' : corr_mae}
+    return {'fig_corr' : fig_corr, 'path_corr' : path_corr, 'corr_mae_{}_{}_{}_{}'.format(joint_ax1[0], joint_ax1[1], joint_ax2[0],joint_ax2[1]) : corr_mae}
 
 def get_generators(models_directory, model_basename, config, n_groups):
     generator_coscigan = {}
 
     for i in range(n_groups):
-        # generator_coscigan[i] = Generator(input_dim=config['noise_len'], output_dim=3)   ################################################################## 
-        generator_coscigan[i] = LSTMGenerator(latent_dim=config['noise_len'], ts_dim=config['nsamples']*config['naxes'], channels=config['naxes'], hidden_dim=512, num_layers=1) 
+        generator_coscigan[i] = LSTMGenerator(latent_dim=config['noise_len'], ts_dim=config['nsamples']*config['naxes'], channels=config['naxes'], hidden_dim=512, num_layers=2)
+        #alternative arch
+        # generator_coscigan[i] = LSTMGenerator(latent_dim=config['noise_len'], ts_dim=config['naxes'], channels=config['naxes'], hidden_dim=512, num_layers=2)
 
     for i in range(n_groups):
-        generator_coscigan_temp_dict = torch.load(f'{models_directory}/{model_basename}_{i}.pt', map_location=torch.device('cpu'))
+        generator_coscigan_temp_dict = torch.load('{}/{}_{}.pt'.format(models_directory, model_basename,i), map_location=torch.device('cpu'))
         new_generator_coscigan_temp_dict = deepcopy(generator_coscigan_temp_dict)
         #for key in generator_coscigan_temp_dict.keys():
         #    new_generator_coscigan_temp_dict[key[7:]] = new_generator_coscigan_temp_dict.pop(key)
@@ -259,15 +264,15 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
 
     generated_samples = get_fake_samples(n_fakes, models_directory, model_basename, config, n_joints)
 
-    kern = np.hanning(7)   # a Hanning window with width 50
+    kern = np.hanning(5)   # a Hanning window with width 50
     kern /= kern.sum()      # normalize the kernel weights to sum to 1
 
     generated_samples = scipy.ndimage.convolve1d(generated_samples, kern, -1)
 
     # shape is [samples][joint][axis][time_steps]
-    print(f'generated_samples.shape = {generated_samples.shape}')
+    print('generated_samples.shape = {}'.format(generated_samples.shape))
     #sys.exit()
-    files = [f for f in glob("../Dataset/parkinson/outputs_finetuned/Predictions_S*.npy")]
+    files = [f for f in glob("../Data/Predictions_S*.npy")]
     # TODO : fill fps15 list
     
     real_samples = get_array4CS(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
@@ -275,8 +280,8 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
 
     print('Creating fake gif...')
     anim(generated_samples,'fake.gif')
-    # print('Creating real gif...')
-    # anim(real_samples, 'real.gif')
+    print('Creating real gif...')
+    anim(real_samples, 'real.gif')
     print('done')
 
     # fake
@@ -284,23 +289,23 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     fake_joint_paths = []
     for joint_i in range(n_joints):
         #fig_fakes, path_fakes = plot_fake_joint(generated_samples = generated_samples_coscigan[joint_i], save_dir=save_dir, label=f'{joint_i}')
-        fig_fakes, path_fakes = plot_fake_joint(generated_samples[:, joint_i, :, :], n_axes, save_dir=save_dir, label=f'fake_{joint_i}')
+        fig_fakes, path_fakes = plot_fake_joint(generated_samples[:, joint_i, :, :], n_axes, save_dir=save_dir, label='fake_{}'.format(joint_i))
         fake_joint_figs.append(fig_fakes)
         fake_joint_paths.append(path_fakes)
 
 
 
-    # # Correlation
-    # print(f'real_samples.shape : {real_samples.shape}')
-    # print(f'generated_samples.shape : {generated_samples.shape}')
-    # for joint_i in range(n_joints):
-    #     for joint_j in range(joint_i,n_joints):
-    #         for axis_i in range(n_axes):
-    #             for axis_j in range(axis_i, n_axes):
-    #                 corr_results = plot_catch22_corr(real_samples, generated_samples, (joint_i,axis_i), (joint_j,axis_j), save_dir) ###################################################################################################
+    # Correlation
+    print(f'real_samples.shape : {real_samples.shape}')
+    print(f'generated_samples.shape : {generated_samples.shape}')
+    for joint_i in range(n_joints):
+        for joint_j in range(joint_i,n_joints):
+            for axis_i in range(n_axes):
+                for axis_j in range(axis_i, n_axes):
+                    corr_results = plot_catch22_corr(real_samples, generated_samples, (joint_i,axis_i), (joint_j,axis_j), save_dir) ###################################################################################################
 
-    ##fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
-    ##fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
+    # fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
+    # fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
 
 
 
@@ -308,37 +313,33 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     real_joint_figs = []
     real_joint_paths = []
     for joint_i in range(n_joints):
-        fig_reals, path_reals = plot_joint(real_samples[:, joint_i, :, :], n_axes, save_dir=save_dir, label=f'real_{joint_i}')
+        fig_reals, path_reals = plot_joint(real_samples[:, joint_i, :, :], n_axes, save_dir=save_dir, label='real_{}'.format(joint_i))
         real_joint_figs.append(fig_reals)
     #fig_reals = plot_real_joint(real_samples[:, 0, :, :], n_groups, n_time_steps, save_dir)
 
-    if False:
-        print(f'ok til now : {generated_samples_coscigan[0].shape}, {real_samples.shape}')
-        return
-
     # Summary image
-    # fig_summary = plt.figure(figsize=(10, 7))
-    # n_summary_rows = 1
-    # n_summary_columns = 2
-    # fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
-    # img_catch22_corr = cv2.imread(corr_results['path_corr'])
-    # plt.imshow(img_catch22_corr)
-    # fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
-    # img_fakes = cv2.imread(fake_joint_paths[0])
-    # plt.imshow(img_fakes)
+    fig_summary = plt.figure(figsize=(10, 7))
+    n_summary_rows = 1
+    n_summary_columns = 2
+    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
+    img_catch22_corr = cv2.imread(corr_results['path_corr'])
+    plt.imshow(img_catch22_corr)
+    fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
+    img_fakes = cv2.imread(fake_joint_paths[0])
+    plt.imshow(img_fakes)
 
-    # # Saving metrics
-    # # np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
+    # Saving metrics
+    # np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
 
-    # if summary_path is not None:
-    #     p = PdfPages(summary_path)
-    #     fig_summary.savefig(p, format='pdf')
-    #     fig_nums = plt.get_fignums()  
-    #     figs = [plt.figure(n) for n in fig_nums]
-    #     for fig in figs[:-1]:
-    #         fig.savefig(p, format='pdf')
-    #     p.close()
-    # plt.close('all')
+    if summary_path is not None:
+        p = PdfPages(summary_path)
+        fig_summary.savefig(p, format='pdf')
+        fig_nums = plt.get_fignums()  
+        figs = [plt.figure(n) for n in fig_nums]
+        for fig in figs[:-1]:
+            fig.savefig(p, format='pdf')
+        p.close()
+    plt.close('all')
 
     print(config)
     with open(save_dir+'/params.txt', 'w') as f:
