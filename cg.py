@@ -13,12 +13,16 @@ import pickle as pickle
 import pathlib
 
 from process_keypoints import get_array4CS
+from process_keypoints import get_arrayH36M
 
 from models.gan3D.gan_conv import Generator as Generator_conv
 from models.gan3D.gan_conv import Discriminator as Discriminator_conv
 from models.gan3D.gan_conv import LSTMGenerator as Generator
 from models.gan3D.gan_conv import LSTMDiscriminator as Discriminator
 from models.gan3D.gan_conv import Central_Discriminator as Central_Discriminator_conv
+from models.gan3D.gan_conv import Conditional_LSTMGenerator as Generator_cond
+from models.gan3D.gan_conv import Conditional_LSTMDiscriminator as Discriminator_cond
+
 
 
 def COSCIGAN(n_joints,
@@ -45,8 +49,10 @@ def COSCIGAN(n_joints,
     torch.manual_seed(0)
 
 
-    files = [f for f in glob("../Data/Predictions_S*.npy")]
-    data = get_array4CS(files, n_time_steps=n_samples, window_stride=window_stride, shuffle=True)
+    # files = [f for f in glob("../Data/Predictions_S*.npy")]
+    # data = get_array4CS(files, n_time_steps=n_samples, window_stride=window_stride, shuffle=True)
+    files = '../Data/data_3d_h36m_gt2.npz'
+    data = get_arrayH36M(files, n_time_steps=n_samples, window_stride=window_stride, shuffle=True)
     tensor_data = torch.FloatTensor(data)
 
     #Try some normalization
@@ -76,7 +82,7 @@ def COSCIGAN(n_joints,
 
     discriminators = {}
     for i in range(n_joints):
-        discriminators[i] = Discriminator(ts_dim=n_samples*n_axes, hidden_dim=256, num_layers=2)                               #################################
+        discriminators[i] = Discriminator_cond(ts_dim=n_samples*n_axes, hidden_dim=256, num_layers=2)                               #################################
         # discriminators[i] = Discriminator(ts_dim=3, hidden_dim=256, num_layers=2)                                                         #################################
 
     for i in range(n_joints):
@@ -85,7 +91,7 @@ def COSCIGAN(n_joints,
     generators = {}
 
     for i in range(n_joints):
-        generators[i] = Generator(latent_dim=noise_len, ts_dim=n_samples*n_axes, channels=n_axes, hidden_dim=512, num_layers=2)              #################################
+        generators[i] = Generator_cond(latent_dim=noise_len, ts_dim=n_samples*n_axes, channels=n_axes, hidden_dim=512, num_layers=2)              #################################
         # generators[i] = Generator(latent_dim=noise_len, ts_dim=3, channels=n_axes, hidden_dim=512, num_layers=2)                               #################################
 
     for i in range(n_joints):
@@ -124,12 +130,33 @@ def COSCIGAN(n_joints,
             for i in range(n_joints):
                 signal_group[i] = signals[:,i,:,:]
 
+            # limb_length_reg_generated = 1000
+            # while limb_length_reg_generated > 0.05 - 0.015*epoch/num_epochs:
             shared_noise = torch.randn(n_signals, noise_len,1).to(device)
+                    
 
             # Generating samples
             generated_samples = {}
             for i in range(n_joints):
-                generated_samples[i] = generators[i](shared_noise)
+                #conds are the last joint in the signal
+                generated_samples[i] = generators[i](shared_noise,signals[:,-1,:,:])
+
+            temp_generated = [generated_samples[i] for i in range(n_joints)]
+            group_generated = torch.cat(temp_generated, dim=2)
+            group_generated = torch.flatten(group_generated, start_dim=1) #start_dim should be generalized to 1 I think
+
+                # # #Difference between x,y,z of adjacent joints
+                # xx = [temp_generated[i][:,0,:] - temp_generated[i+1][:,0,:] for i in range(n_joints-1)]
+                # yy = [temp_generated[i][:,1,:] - temp_generated[i+1][:,1,:] for i in range(n_joints-1)]
+                # zz = [temp_generated[i][:,2,:] - temp_generated[i+1][:,2,:] for i in range(n_joints-1)]
+
+                # #euclidean distance between adjacent joints
+                # dd_generated = [xx[i]**2 + yy[i]**2 + zz[i]**2 for i in range(n_joints-1)]
+                # dd_generated = torch.stack(dd_generated) # njoints-1,batch,samples
+                # limb_length_reg_generated = torch.mean(torch.mean(torch.std(dd_generated,axis=-1),axis=0))
+            #     print(limb_length_reg_generated)
+            # else:
+            #     print('done')
 
             # # Data for training the discriminators
             # all_samples_group = {}
@@ -146,11 +173,11 @@ def COSCIGAN(n_joints,
                 optimizers_D[i].zero_grad()
 
                 # Discriminator loss on Fake data
-                disc_fake_pred = discriminators[i](generated_samples[i])
+                disc_fake_pred = discriminators[i](generated_samples[i],signals[:,-1,:,:])
                 disc_fake_loss = loss_function(disc_fake_pred, torch.zeros_like(disc_fake_pred))
 
                 # Discriminator loss on real data
-                disc_real_pred = discriminators[i](signal_group[i])
+                disc_real_pred = discriminators[i](signal_group[i],signals[:,-1,:,:])
                 disc_real_loss = loss_function(disc_real_pred, 0.99*torch.ones_like(disc_real_pred))
 
 
@@ -159,9 +186,7 @@ def COSCIGAN(n_joints,
                 optimizers_D[i].step()
 
 
-            temp_generated = [generated_samples[i] for i in range(n_joints)]
-            group_generated = torch.cat(temp_generated, dim=2)
-            group_generated = torch.flatten(group_generated, start_dim=1) #start_dim should be generalized to 1 I think
+            
 
             temp_real = [signal_group[i] for i in range(n_joints)]
             group_real = torch.cat(temp_real, dim=2)
@@ -190,13 +215,14 @@ def COSCIGAN(n_joints,
             # Training one generator at a time
             for i in range(n_joints):
                 optimizers_G[i].zero_grad()
-                outputs_G[i] = discriminators[i](generated_samples[i])
+                outputs_G[i] = discriminators[i](generated_samples[i],signals[:,-1,:,:])
                 loss_G_local[i] = loss_function(outputs_G[i], torch.ones_like(outputs_G[i]))
 
                 generated_samples_new = {}
+
                     
                 for j in range(n_joints):
-                    generated_samples_new[j] = generators[j](shared_noise)
+                    generated_samples_new[j] = generators[j](shared_noise,signals[:,-1,:,:])
 
                     if i == j:
                         generated_samples_new[j] = generated_samples_new[j].float()
@@ -218,7 +244,7 @@ def COSCIGAN(n_joints,
                 group_generated_new = torch.flatten(group_generated_new, start_dim=1)
                 output_central_discriminator_new = central_discriminator(group_generated_new) 
                 loss_central_discriminator_new = loss_function(
-                    output_central_discriminator_new, torch.ones_like(output_central_discriminator_new)) + limb_length_reg_generated
+                    output_central_discriminator_new, torch.ones_like(output_central_discriminator_new)) + 5*limb_length_reg_generated
                     
                 loss_G[i] = loss_G_local[i] + gamma[epoch] * loss_central_discriminator_new
                 # print(loss_G[i])

@@ -42,6 +42,13 @@ config = vars(parser.parse_args())
 models_directory = Path('../Results/Models')
 model_basename = 'test_Generator'
 
+# #testing
+# import h5py
+# with h5py.File('/data/lbidulka/pose_datasets/mpii/train.h5','r') as f:
+#     print(f.keys())
+#     print(f['center'])#,f['imgname'][0:3],f['index'][0:3], f['name'][0:3], f['name_'][0:3], f['normalize'][0:3], f['part'][0:3], 
+#     #f['person'][0:3], f['scale'][0:3], f['torsoangle'][0:3], f['visible'][0:3])
+
 if runrange:
     run_with_range(config, nruns=10, param_min=1, step = 10) #Testing windowstride only for now
     raise SystemExit(0)

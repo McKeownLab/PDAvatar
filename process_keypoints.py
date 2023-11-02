@@ -35,10 +35,12 @@ JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
             'left_shoulder' : 12, 'left_elbow': 13, 'left_hand': 14,
             }
 
+
+
 FPS30_FILES = [f'Predictions_{i}.npy' for i in ('S01','S02','S28','S29','S31')]
 
 
-def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
+def get_array4CS(files, n_time_steps, window_stride=150, shuffle=True):
     """Returns a numpy array format : [sample][joint][axis][time_step]"""
     # TODO : implement shuffle
     all_sd3 = []
@@ -57,8 +59,9 @@ def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
         s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
         all_sd3.append(s3d_sliding)
         np_sd3 = np.vstack(all_sd3)
-        np_sd3 = np_sd3[:,4:7,0:3,:]/2 #Select only right knee for now, axis x
+        
 
+        #Make a dummy vector for testing
         # dummy = np.zeros((3,150))
         # dummy[0,:] = np.array([np.cos(i*2*np.pi/50) for i in range(150)])
         # dummy[1,:] = np.array([np.cos((i+35)*2*np.pi/50)+0.5 for i in range(150)])
@@ -66,9 +69,73 @@ def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
         # dummy = np.broadcast_to(dummy, (1000,3,3,150))
         # np_sd3 = dummy/2
 
-        # print(np.shape(np.vstack(all_sd3)))
+    #Add a forward facing vector to the end
+    forward_vec = np.zeros((np_sd3.shape[0],1, np_sd3.shape[2],np_sd3.shape[3]))
+    vecA = np_sd3[:,4:5,:,:] - np_sd3[:,1:2,:,:]
+    vecB = np_sd3[:,8:9,:,:] - np_sd3[:,1:2,:,:]
+    normA = np.linalg.norm(vecA,axis=2)
+    normB = np.linalg.norm(vecB,axis=2)
+    vecA = np.divide(vecA, np.broadcast_to(np.expand_dims(normA,1),vecA.shape))
+    vecB = np.divide(vecB, np.broadcast_to(np.expand_dims(normB,1),vecB.shape))
+    for i in range(np_sd3.shape[0]):
+        for j in range(np_sd3.shape[3]):
+            forward_vec[i,0,:,j] = np.cross(vecA[i,0,:,j],vecB[i,0,:,j])
+
+    #forward_vec[:,:,:,:] = np_sd3[:,0:1,:,:]
+    np_sd3 = np.concatenate((np_sd3,forward_vec),axis=1)
+
+    np_sd3 = np_sd3[:,[0,1,2,3,4,5,6,7,8,-1],0:3,:]/2 #Select only right knee for now, and forward vec
+    # print(np.shape(np_sd3))
+    
     return np_sd3
 
+def get_arrayH36M(filename, n_time_steps, window_stride=1, shuffle=True):
+    """Returns a numpy array format : [sample][joint][axis][time_step]"""
+    
+    dat = dict(np.load(filename,allow_pickle=True))['positions_3d'][()]
+    subjects = list(dat.keys())
+    
+    all_sd3 = []
+    for subject in subjects:
+        print(subject)
+        for cam in range(1):
+            s3d = dat[subject]['Walking'][cam]
+            s3d[:,:,0] = s3d[:,:,0]-np.expand_dims(s3d[:,0,0],axis=-1) #Center coordinate system on hip on average (or at all times?)
+            s3d[:,:,1] = s3d[:,:,1]-np.expand_dims(s3d[:,0,1],axis=-1)
+            s3d[:,:,2] = s3d[:,:,2]-np.expand_dims(s3d[:,0,2],axis=-1)
+
+            # [time_step][joint][axis] - > [joint][axis][time_step]
+            print(s3d.shape)
+            s3d = np.swapaxes(s3d, 0, 1)
+            s3d = np.swapaxes(s3d, 1, 2)
+
+            if s3d.shape[2] < n_time_steps:
+                print(f'Skipping {f} with shape {s3d.shape} because there is not enough samples')
+                continue
+            s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
+            all_sd3.append(s3d_sliding)
+            np_sd3 = np.vstack(all_sd3)
+            
+    #Add a forward facing vector to the end
+    forward_vec = np.zeros((np_sd3.shape[0],1, np_sd3.shape[2],np_sd3.shape[3]))
+    vecA = np_sd3[:,4:5,:,:] - np_sd3[:,1:2,:,:]
+    vecB = np_sd3[:,8:9,:,:] - np_sd3[:,1:2,:,:]
+    normA = np.linalg.norm(vecA,axis=2)
+    normB = np.linalg.norm(vecB,axis=2)
+    vecA = np.divide(vecA, np.broadcast_to(np.expand_dims(normA,1),vecA.shape))
+    vecB = np.divide(vecB, np.broadcast_to(np.expand_dims(normB,1),vecB.shape))
+    for i in range(np_sd3.shape[0]):
+        for j in range(np_sd3.shape[3]):
+            # print(range(np_sd3.shape[0]),i)
+            forward_vec[i,0,:,j] = np.cross(vecA[i,0,:,j],vecB[i,0,:,j])
+
+    #forward_vec[:,:,:,:] = np_sd3[:,0:1,:,:]
+    np_sd3 = np.concatenate((np_sd3,forward_vec),axis=1)
+
+    np_sd3 = np_sd3[:,[0,1,2,3,4,5,6,7,8,-1],0:3,:]/2 #Select only right knee for now, and forward vec
+    # print(np.shape(np_sd3))
+    
+    return np_sd3
 
 def get_joint_ts(fname, joints, n_time_steps, fps15 = True):
     """Returns a dataframe in the format expected by cosci-gan"""

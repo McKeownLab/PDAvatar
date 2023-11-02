@@ -54,12 +54,14 @@ class LSTMGenerator(nn.Module):
 
 
     def forward(self, x):
-        # print(x.shape)
+       
         x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
         out, _ = self.lstm(x) #batch, seq, channels
+        print(out.shape)
         out = self.linear(out.view(x.size(0) , self.hidden_dim))
+        print(out.shape)
         out = out.view(x.size(0), self.channels, self.ts_dim//self.channels) #(batch, axis, seq)
-        # print('gen shape: ', out.shape)
+        print('gen shape: ', out.shape)
 
         #alternative arch
         # # x is (batch, noise_len, 1)
@@ -69,6 +71,36 @@ class LSTMGenerator(nn.Module):
         # out, _ = self.lstm(x)
         # out = out.transpose(2,1)
         # # print('gen shape: ', out.shape)
+        
+        return out
+
+class Conditional_LSTMGenerator(nn.Module):
+    """Generator with LSTM"""
+    def __init__(self, latent_dim, ts_dim, channels, hidden_dim=256, num_layers=2, bidirectional=True):
+        super(Conditional_LSTMGenerator, self).__init__()
+
+        self.ts_dim = ts_dim
+        self.hidden_dim = hidden_dim
+        self.channels = channels
+        
+        self.lstm = nn.LSTM(latent_dim*2, hidden_dim, num_layers, batch_first=True) #increase latent dim for cond
+        self.conv1d = nn.Conv1d(1, 3, 5, padding='same')
+        self.linear = nn.Linear(hidden_dim, ts_dim)
+        self.linear_cond = nn.Linear(ts_dim,32)
+
+    def forward(self, x, cond):
+        # reshape cond from (batch, ax, t) to (batch, 1 32) and concat with x
+        cond = cond.reshape(cond.shape[0],cond.shape[1]*cond.shape[2]) #(batch,ax*t)
+        cond = self.linear_cond(cond)
+        cond = cond.reshape(cond.shape[0],cond.shape[1],1) #(batch,32,1) should be same as x
+        x = torch.cat((x,cond),axis=-1)
+
+        # print(x.shape)
+        x = x.reshape(x.shape[0], 1, x.shape[1]*x.shape[2])
+        out, _ = self.lstm(x) #batch, seq, channels
+        out = self.linear(out.view(x.size(0) , self.hidden_dim))
+        out = out.view(x.size(0), self.channels, self.ts_dim//self.channels) #(batch, axis, seq)
+        # print('gen shape: ', out.shape)
         
         return out
 
@@ -143,7 +175,29 @@ class LSTMDiscriminator(nn.Module):
         # out = self.linear_alt(out)[:,:,0] #out = (batch, seq,1)
         # out = self.linear_alt2(out) #out = (batch,1)
         # # print('disc shape: ',out.shape)
-        # return out
+        return out
+
+class Conditional_LSTMDiscriminator(nn.Module):
+    """Discriminator with LSTM"""
+    def __init__(self, ts_dim, hidden_dim=256, num_layers=2, bidirectional=True):
+        super(Conditional_LSTMDiscriminator, self).__init__()
+        
+        self.hidden_dim = hidden_dim
+
+        self.lstm = nn.LSTM(ts_dim*2, hidden_dim, num_layers, batch_first=True) #ts_dim times 2 for cond
+        self.linear = nn.Sequential(nn.Linear(hidden_dim, 1), nn.Sigmoid()) 
+
+    def forward(self, x,cond):
+        cond = cond.reshape(cond.shape[0],1, cond.shape[1]*cond.shape[2]) #(batch,1,ax*t)
+        x = x.reshape(x.shape[0],1,-1) #(batch,1,ax*t)
+        x = torch.cat((x,cond),axis=-1) #(batch,1,2*ax*t)
+        out, _ = self.lstm(x)
+        # print(out.shape)
+        out = self.linear(out.view(x.size(0) * x.size(1), self.hidden_dim))
+        out = out.view(x.size(0),x.size(1))
+        # print('disc shape: ',out.shape)
+        return out
+
 
 
 

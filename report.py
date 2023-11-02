@@ -18,8 +18,10 @@ import torch
 import pycatch22
 
 from process_keypoints import get_array4CS
+from process_keypoints import get_arrayH36M
 from models.gan3D.gan_conv import Generator
 from models.gan3D.gan_conv import LSTMGenerator
+from models.gan3D.gan_conv import Conditional_LSTMGenerator
 
 from mpl_toolkits.mplot3d import Axes3D
 from matplotlib.colors import cnames
@@ -47,13 +49,13 @@ def anim(x_t,filename):
 
     stick_defines = [
         (0, 1), #H-LH
-        # (0, 4), #H-RH
+        (0, 4), #H-RH
         (1, 2), #LH-LK
-        # (2, 3), #LK-LA
-        # (4, 5), #RH-RK
-        # (5, 6), #RK-RA
-        # (0, 7), #H-C
-        # (7, 8) #C-N
+        (2, 3), #LK-LA
+        (4, 5), #RH-RK
+        (5, 6), #RK-RA
+        (0, 7), #H-C
+        (7, 8) #C-N
     ]
 
     stick_lines = [ax.plot([], [], [], 'k-')[0] for _ in stick_defines]
@@ -217,13 +219,14 @@ def plot_catch22_corr(real_samples, generated_samples, joint_ax1, joint_ax2, sav
     g3.set_yticks([])
     path_corr = '{}/catch22_joint{}_ax{}_VS_joint{}_ax{}.png'.format(save_dir, joint_ax1[0], joint_ax1[1], joint_ax2[0],joint_ax2[1])
     plt.savefig(path_corr)
-    return {'fig_corr' : fig_corr, 'path_corr' : path_corr, 'corr_mae_{}_{}_{}_{}'.format(joint_ax1[0], joint_ax1[1], joint_ax2[0],joint_ax2[1]) : corr_mae}
+    return {'fig_corr' : fig_corr, 'path_corr' : path_corr, 'corr_mae_{}_{}_{}_{}'.format(joint_ax1[0], joint_ax1[1], joint_ax2[0],joint_ax2[1]) : corr_mae}, corr_mae
+    # return {'corr_mae_{}_{}_{}_{}'.format(joint_ax1[0], joint_ax1[1], joint_ax2[0],joint_ax2[1]) : corr_mae}, corr_mae
 
 def get_generators(models_directory, model_basename, config, n_groups):
     generator_coscigan = {}
 
     for i in range(n_groups):
-        generator_coscigan[i] = LSTMGenerator(latent_dim=config['noise_len'], ts_dim=config['nsamples']*config['naxes'], channels=config['naxes'], hidden_dim=512, num_layers=2)
+        generator_coscigan[i] = Conditional_LSTMGenerator(latent_dim=config['noise_len'], ts_dim=config['nsamples']*config['naxes'], channels=config['naxes'], hidden_dim=512, num_layers=2)
         #alternative arch
         # generator_coscigan[i] = LSTMGenerator(latent_dim=config['noise_len'], ts_dim=config['naxes'], channels=config['naxes'], hidden_dim=512, num_layers=2)
 
@@ -240,9 +243,19 @@ def get_fake_samples(n_fakes, models_directory, model_basename, config, n_joint)
     new_noise = torch.randn((n_fakes, config['noise_len'], 1)).float()
 
     generated_samples = []# list of [samples][axis][time step] each element is a joint
+    
+    # files = [f for f in glob("../Data/Predictions_S*.npy")]
+    # real_samples = get_array4CS(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
+    files = '../Data/data_3d_h36m_gt2.npz'
+    real_samples = get_arrayH36M(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
+
+    # shape is [samples][joint][axis][time_steps]
+    cond = real_samples[:1024,-1,:,:]
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    cond = torch.FloatTensor(cond)
 
     for j in range(n_joint):
-        generated_samples.append(generator[j](new_noise).detach().cpu().numpy())
+        generated_samples.append(generator[j](new_noise,cond).detach().cpu().numpy())
     generated_samples = np.array(generated_samples)
     #print(f'generated_samples.shape = {generated_samples.shape}')
     #Convert [joint][samples][axis][time_step] -> [samples][joint][axis][time_step]
@@ -264,7 +277,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
 
     generated_samples = get_fake_samples(n_fakes, models_directory, model_basename, config, n_joints)
 
-    kern = np.hanning(5)   # a Hanning window with width 50
+    kern = np.hanning(10)   # a Hanning window with width 50
     kern /= kern.sum()      # normalize the kernel weights to sum to 1
 
     generated_samples = scipy.ndimage.convolve1d(generated_samples, kern, -1)
@@ -272,10 +285,11 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     # shape is [samples][joint][axis][time_steps]
     print('generated_samples.shape = {}'.format(generated_samples.shape))
     #sys.exit()
-    files = [f for f in glob("../Data/Predictions_S*.npy")]
+    # files = [f for f in glob("../Data/Predictions_S*.npy")]
+    files = '../Data/data_3d_h36m_gt2.npz'
     # TODO : fill fps15 list
-    
-    real_samples = get_array4CS(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
+    # real_samples = get_array4CS(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
+    real_samples = get_arrayH36M(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
     # shape is [samples][joint][axis][time_steps]
 
     print('Creating fake gif...')
@@ -298,14 +312,16 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     # Correlation
     print(f'real_samples.shape : {real_samples.shape}')
     print(f'generated_samples.shape : {generated_samples.shape}')
+    corr_maes = []
     for joint_i in range(n_joints):
         for joint_j in range(joint_i,n_joints):
             for axis_i in range(n_axes):
                 for axis_j in range(axis_i, n_axes):
-                    corr_results = plot_catch22_corr(real_samples, generated_samples, (joint_i,axis_i), (joint_j,axis_j), save_dir) ###################################################################################################
-
+                    corr_results, corr_mae = plot_catch22_corr(real_samples, generated_samples, (joint_i,axis_i), (joint_j,axis_j), save_dir) ###################################################################################################
+                    corr_maes.append(corr_mae)
     # fig_catch22_fake, path_catch22_fake = plot_catch22_corr_fake(generated_samples_coscigan, n_groups, save_dir)
     # fig_catch22_real = plot_catch22_corr_real(df, n_groups, n_time_steps, save_dir)
+
 
 
 
@@ -318,27 +334,37 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     #fig_reals = plot_real_joint(real_samples[:, 0, :, :], n_groups, n_time_steps, save_dir)
 
     # Summary image
+    fig_summary = plt.figure(figsize=(10,7))
     fig_summary = plt.figure(figsize=(10, 7))
     n_summary_rows = 1
     n_summary_columns = 2
     fig_summary.add_subplot(n_summary_rows, n_summary_columns, 1)
-    img_catch22_corr = cv2.imread(corr_results['path_corr'])
-    plt.imshow(img_catch22_corr)
+    plt.hist(corr_maes)
+    plt.xlabel('MAE')
+    plt.ylabel('Count')
+    plt.title('MAE of catch-22 corrs')
+    
+    # img_catch22_corr = cv2.imread(corr_results['path_corr'])
+    # plt.imshow(img_catch22_corr)
     fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
-    img_fakes = cv2.imread(fake_joint_paths[0])
-    plt.imshow(img_fakes)
+    plt.boxplot(corr_maes)
+    plt.title('Summary - MAE of corrs')
+    plt.ylabel('MAE of catch-22 corrs')
+    # img_fakes = cv2.imread(fake_joint_paths[0])
+    # plt.imshow(img_fakes)
+    plt.savefig('{}/summary_fig.png'.format(save_dir))
 
     # Saving metrics
     # np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
 
-    if summary_path is not None:
-        p = PdfPages(summary_path)
-        fig_summary.savefig(p, format='pdf')
-        fig_nums = plt.get_fignums()  
-        figs = [plt.figure(n) for n in fig_nums]
-        for fig in figs[:-1]:
-            fig.savefig(p, format='pdf')
-        p.close()
+    # if summary_path is not None:
+    #     p = PdfPages(summary_path)
+    #     fig_summary.savefig(p, format='pdf')
+    #     fig_nums = plt.get_fignums()  
+    #     figs = [plt.figure(n) for n in fig_nums]
+    #     for fig in figs[:-1]:
+    #         fig.savefig(p, format='pdf')
+    #     p.close()
     plt.close('all')
 
     print(config)
