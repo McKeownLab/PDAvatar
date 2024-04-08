@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 import pandas as pd
+from scipy.signal import argrelextrema
 
 window_stride = 1
 # TODO do all
@@ -40,7 +41,7 @@ JOINT_IDS = {'pelvis' : 0, 'right_hip' : 1, 'right_knee' : 2,
 FPS30_FILES = [f'Predictions_{i}.npy' for i in ('S01','S02','S28','S29','S31')]
 
 
-def get_array4CS(files, n_time_steps, window_stride=150, shuffle=True):
+def get_array4CS(files, n_time_steps, window_stride=1, shuffle=True):
     """Returns a numpy array format : [sample][joint][axis][time_step]"""
     # TODO : implement shuffle
     all_sd3 = []
@@ -60,14 +61,9 @@ def get_array4CS(files, n_time_steps, window_stride=150, shuffle=True):
         all_sd3.append(s3d_sliding)
         np_sd3 = np.vstack(all_sd3)
         
-
-        #Make a dummy vector for testing
-        # dummy = np.zeros((3,150))
-        # dummy[0,:] = np.array([np.cos(i*2*np.pi/50) for i in range(150)])
-        # dummy[1,:] = np.array([np.cos((i+35)*2*np.pi/50)+0.5 for i in range(150)])
-        # dummy[2,:] = np.array([dummy[0,i] + np.cos((i+55)*2*np.pi/50)-0.2 for i in range(150)])
-        # dummy = np.broadcast_to(dummy, (1000,3,3,150))
-        # np_sd3 = dummy/2
+    #Normalize by hip to shoulder length
+    normlength = np.linalg.norm(np_sd3[:,0:1,:,:] - np_sd3[:,9:10,:,:],axis=2)
+    np_sd3 = np.divide(np_sd3,np.broadcast_to(np.expand_dims(normlength,1),np_sd3.shape))/2
 
     #Add a forward facing vector to the end
     forward_vec = np.zeros((np_sd3.shape[0],1, np_sd3.shape[2],np_sd3.shape[3]))
@@ -77,19 +73,43 @@ def get_array4CS(files, n_time_steps, window_stride=150, shuffle=True):
     normB = np.linalg.norm(vecB,axis=2)
     vecA = np.divide(vecA, np.broadcast_to(np.expand_dims(normA,1),vecA.shape))
     vecB = np.divide(vecB, np.broadcast_to(np.expand_dims(normB,1),vecB.shape))
+    lengths = []
     for i in range(np_sd3.shape[0]):
-        for j in range(np_sd3.shape[3]):
-            forward_vec[i,0,:,j] = np.cross(vecA[i,0,:,j],vecB[i,0,:,j])
+        v1,v2 = np.transpose(vecA[i,0,:,:]),np.transpose(vecB[i,0,:,:])
+        cp = np.cross(v1[:,None,:],v2) #broadcast for speed
+        forward_vec[i,0,:,:] = np.array([cp[j,j,:] for j in range(np_sd3.shape[3])]).T
 
-    #forward_vec[:,:,:,:] = np_sd3[:,0:1,:,:]
+        #Calculate step length in datasets
+        step_lengths = []
+        step_length = np.zeros((n_time_steps))
+        # step_widths = []
+        # step_width = np.zeros((n_time_steps))
+        for t in range(np_sd3.shape[-1]):
+            # side_vec = width_vec[i,0,:,t]
+            step_length[t] = np.dot(np_sd3[i,3,:,t]-np_sd3[i,6,:,t],forward_vec[i,0,:,t]) #distance between feet in facing direction
+            # step_width[t] = np.dot(np_sd3[i,3,:,t]-np_sd3[i,6,:,t],side_vec)
+
+        minima = argrelextrema(np.array(step_length),np.less_equal,order=16)[0]
+        maxima = argrelextrema(np.array(step_length),np.greater_equal,order=16)[0]
+        # minima2 = argrelextrema(np.array(step_width),np.less_equal,order=16)[0]
+        # maxima2 = argrelextrema(np.array(step_width),np.greater_equal,order=16)[0]
+
+        all = [np.abs(step_length[minima[j]]-step_length[maxima[j]]) for j in range(min(len(minima),len(maxima)))]
+        # all2 = [np.abs(step_width[minima2[j]]-step_width[maxima2[j]]) for j in range(min(len(minima2),len(maxima2)))]
+        lengths.append(np.mean(all))
+        # widths.append(np.mean(all2))
+
+    lengths = np.broadcast_to(np.reshape(np.array(lengths)>.3,[forward_vec.shape[0],1,1,1])*1,forward_vec.shape)*2
+
+    np_sd3 = np.concatenate((np_sd3,lengths),axis=1)
     np_sd3 = np.concatenate((np_sd3,forward_vec),axis=1)
 
-    np_sd3 = np_sd3[:,[0,1,2,3,4,5,6,7,8,-1],0:3,:]/2 #Select only right knee for now, and forward vec
+    np_sd3 = np_sd3[:,[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14-2,-1],0:3,:]/2 #Select only right knee for now, and forward vec
     # print(np.shape(np_sd3))
     
     return np_sd3
 
-def get_arrayH36M(filename, n_time_steps, window_stride=1, shuffle=True):
+def get_arrayH36M(filename, n_time_steps, window_stride=150, shuffle=True):
     """Returns a numpy array format : [sample][joint][axis][time_step]"""
     
     dat = dict(np.load(filename,allow_pickle=True))['positions_3d'][()]
@@ -109,12 +129,18 @@ def get_arrayH36M(filename, n_time_steps, window_stride=1, shuffle=True):
             s3d = np.swapaxes(s3d, 0, 1)
             s3d = np.swapaxes(s3d, 1, 2)
 
+            s3d = s3d[:,:,::4]#Scaling factor for high frame rate - scales to 15fps
+
             if s3d.shape[2] < n_time_steps:
                 print(f'Skipping {f} with shape {s3d.shape} because there is not enough samples')
                 continue
             s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
             all_sd3.append(s3d_sliding)
             np_sd3 = np.vstack(all_sd3)
+
+    #Normalize by hip to shoulder length
+    normlength = np.linalg.norm(np_sd3[:,0:1,:,:] - np_sd3[:,9:10,:,:],axis=2)
+    np_sd3 = np.divide(np_sd3,np.broadcast_to(np.expand_dims(normlength,1),np_sd3.shape))/4
             
     #Add a forward facing vector to the end
     forward_vec = np.zeros((np_sd3.shape[0],1, np_sd3.shape[2],np_sd3.shape[3]))
@@ -124,16 +150,66 @@ def get_arrayH36M(filename, n_time_steps, window_stride=1, shuffle=True):
     normB = np.linalg.norm(vecB,axis=2)
     vecA = np.divide(vecA, np.broadcast_to(np.expand_dims(normA,1),vecA.shape))
     vecB = np.divide(vecB, np.broadcast_to(np.expand_dims(normB,1),vecB.shape))
-    for i in range(np_sd3.shape[0]):
-        for j in range(np_sd3.shape[3]):
-            # print(range(np_sd3.shape[0]),i)
-            forward_vec[i,0,:,j] = np.cross(vecA[i,0,:,j],vecB[i,0,:,j])
 
-    #forward_vec[:,:,:,:] = np_sd3[:,0:1,:,:]
+    # widths = []
+    # width_vec = np_sd3[:,4:5,:,:] - np_sd3[:,1:2,:,:]
+    # normA = np.linalg.norm(width_vec,axis=2)
+    # width_vec = np.divide(width_vec, np.broadcast_to(np.expand_dims(normA,1),width_vec.shape))
+    # lengths = []
+    lengths = np.zeros((np_sd3.shape[0],1,1,n_time_steps))
+    # stdlengths = []
+
+    for i in range(np_sd3.shape[0]):
+        v1,v2 = np.transpose(vecA[i,0,:,:]),np.transpose(vecB[i,0,:,:])
+        cp = np.cross(v1[:,None,:],v2) #broadcast for speed
+        forward_vec[i,0,:,:] = np.array([cp[j,j,:] for j in range(np_sd3.shape[3])]).T
+
+        #Calculate step length in datasets
+        step_lengths = []
+        step_length = np.zeros((n_time_steps))
+        # step_widths = []
+        # step_width = np.zeros((n_time_steps))
+        for t in range(np_sd3.shape[-1]):
+            # side_vec = width_vec[i,0,:,t]
+            step_length[t] = np.dot(np_sd3[i,3,:,t]-np_sd3[i,6,:,t],forward_vec[i,0,:,t]) #distance between feet in facing direction
+            # step_width[t] = np.dot(np_sd3[i,3,:,t]-np_sd3[i,6,:,t],side_vec)
+
+        minima = argrelextrema(np.array(step_length),np.less_equal,order=12)[0]
+        maxima = argrelextrema(np.array(step_length),np.greater_equal,order=12)[0]
+        # minima2 = argrelextrema(np.array(step_width),np.less_equal,order=16)[0]
+        # maxima2 = argrelextrema(np.array(step_width),np.greater_equal,order=16)[0]
+
+        lowind = highind = 0
+        for j in range(n_time_steps):
+            if j >= maxima[highind] and maxima[highind] > minima[lowind]:
+                lowind = min(lowind+1, len(minima)-1)
+            if j >= minima[lowind] and minima[lowind] > maxima[highind]:
+                highind = min(highind+1, len(maxima)-1)
+            lengths[i,0,0,j] = np.abs(step_length[minima[lowind]]-step_length[maxima[highind]])
+
+        # all = [np.abs(step_length[minima[j]]-step_length[maxima[j]]) for j in range(min(len(minima),len(maxima)))]
+        # all2 = [np.abs(step_width[minima2[j]]-step_width[maxima2[j]]) for j in range(min(len(minima2),len(maxima2)))]
+        # lengths.append(np.mean(all))
+
+        # stdlengths.append(np.std(all))
+        # widths.append(np.mean(all2))
+
+    templengths = lengths
+    # lengths = np.broadcast_to(np.reshape(np.array(templengths)>.6,[forward_vec.shape[0],1,1,1])*1,forward_vec.shape) # label2
+    # lengths2 = np.broadcast_to(np.reshape(np.array(templengths)>.4,[forward_vec.shape[0],1,1,1])*1,forward_vec.shape)# label1
+    lengths = np.broadcast_to((templengths>0.4)*1, forward_vec.shape)
+    lengths2 = np.broadcast_to((templengths>0.5)*1, forward_vec.shape)
+    lengths3 = np.broadcast_to((templengths>0.6)*1, forward_vec.shape)
+    # lengths4 = np.broadcast_to((templengths>0.5)*1, forward_vec.shape)
+    # lengths5 = np.broadcast_to((templengths>0.55)*1, forward_vec.shape)
+    # lengths6 = np.broadcast_to((templengths>0.65)*1, forward_vec.shape)
+    lengths = (lengths+lengths2+lengths3)/3 #6 labels
+
+    np_sd3 = np.concatenate((np_sd3,lengths),axis=1)
     np_sd3 = np.concatenate((np_sd3,forward_vec),axis=1)
 
-    np_sd3 = np_sd3[:,[0,1,2,3,4,5,6,7,8,-1],0:3,:]/2 #Select only right knee for now, and forward vec
-    # print(np.shape(np_sd3))
+    np_sd3 = np_sd3[:,[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14-2,-1],0:3,:] #Select 9 joints for now, and forward vec
+    print(np.shape(np_sd3))
     
     return np_sd3
 

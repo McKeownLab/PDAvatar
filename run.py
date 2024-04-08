@@ -13,7 +13,7 @@ parser.add_argument('--naxes', type=int, default=3)
 parser.add_argument('--criterion', type=str, default='BCE')
 parser.add_argument('--glr', type=float, default=0.001)
 parser.add_argument('--dlr', type=float, default=0.001)
-parser.add_argument('--cdlr', type=float, default=0.0001)
+parser.add_argument('--cdlr', type=float, default=0.001)
 parser.add_argument('--gamma', type=float, default=0.5)
 parser.add_argument('--noise_len', type=int, default=32)
 parser.add_argument('--window_stride', type=int, default=1)
@@ -39,7 +39,7 @@ runrange = parser.parse_args().runrange
 multirun = parser.parse_args().multirun
 
 config = vars(parser.parse_args())
-models_directory = Path('../Results/Models')
+models_directory = Path(save_dir)
 model_basename = 'test_Generator'
 
 # #testing
@@ -72,5 +72,5 @@ COSCIGAN(n_joints,
         save_dir=save_dir)
 
 
-experiment_summary(models_directory, model_basename, config, 'summary_test', 'summary_test/test.pdf')
+experiment_summary(models_directory, model_basename, config, save_dir, 'summary_test/test.pdf')
 
