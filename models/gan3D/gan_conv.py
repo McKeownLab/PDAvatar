@@ -2,6 +2,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F,Parameter
 from torch.autograd import Variable
+from torchvision.transforms.functional import gaussian_blur
 
 class Generator(nn.Module):
     """
@@ -115,44 +116,41 @@ class AltConditional_LSTMGenerator(nn.Module):
 
         self.ts_dim = ts_dim #number of output features (axes)
         self.hidden_dim = hidden_dim
-        self.lstm = nn.LSTM(1+3*(2+2), hidden_dim, num_layers, batch_first=True) #latent dim +3axes*(conditions+numinits)
+        self.lstm = nn.LSTM(1+3*(1+0), hidden_dim, num_layers, batch_first=True) #latent dim +3axes*(conditions+numinits)
         self.lstm2 = nn.LSTM(hidden_dim,3,num_layers=1)
         self.linear = nn.Linear(latent_dim, ts_dim) #ts_dim = time steps
         # self.linear_inits = nn.Linear(3,3*30) #Init calc (2 init conditions*3 --> output shape)
         # self.linear_inits2 = nn.Linear(2*3*30,3*30) #Init calc2
 
+
     def forward(self, x, init, cond):
         # x is (batch, latent, 1)
         # cond is (batch, 2, ax, t)
         # init is (batch, ax)
-        if len(init.shape)==3:
-            init = torch.transpose(init, 1,2) #(batch, numinits, ax)
-            init = torch.unsqueeze(init,axis=-1) #(batch, numinits,ax,1)
-        else:
-            init = torch.unsqueeze(torch.unsqueeze(init,axis=1),axis=-1) #(batch, 1,ax,1)
-        #init is (batch, numinits, ax, 1)
-        init = init.repeat([1,1,1,30]) #(batch,numinits,ax,t)
-        cond = torch.cat((init, cond),axis=1) #(batch, numcond+numinits, ax, t)
-        # COMMENTED OUT TO GET RID OF INITS TEMPORARILY
+
+        #Handle init
+        #if len(init.shape)==3:
+        #    init = torch.transpose(init, 1,2) #(batch, numinits, ax)
+        #    init = torch.unsqueeze(init,axis=-1) #(batch, numinits,ax,1)
+        #else:
+        #    init = torch.unsqueeze(torch.unsqueeze(init,axis=1),axis=-1) #(batch, 1,ax,1)
+        ##init is (batch, numinits, ax, 1)
+        #init = init.repeat([1,1,1,30]) #(batch,numinits,ax,t)
+        #cond = torch.cat((init, cond),axis=1) #(batch, numcond+numinits, ax, t)
 
         x = self.linear(x[:,:,0]) # (batch, t)
         x = torch.unsqueeze(x,axis=-1)# (batch, t, 1)
         cond = torch.reshape(cond, [cond.shape[0], cond.shape[1]*cond.shape[2],cond.shape[3]]) #(batch, (numcond+numinit)*ax, t)
         cond = torch.transpose(cond, 1, 2) #(batch, t, (numcond+numinit)*ax)
-
+        #print(x.shape,cond.shape)
         x = torch.cat((x,cond),axis=-1) #(batch, t, (1+numcond+numinit)*ax)
 
         out, _ = self.lstm(x) #batch, seq, channels
         out,_ = self.lstm2(out) #batch, seq, 3
         out = torch.transpose(out,1,2) #batch, 3, seq
 
+        #Try smoothing
 
-        # #initial conditions
-        # init = self.linear_inits(init)
-        # out = out.reshape(init.shape)
-        # out = torch.cat((out,init),axis=1)
-        # out = self.linear_inits2(out)
-        # out = out.reshape(-1,3,30)
         # print('gen shape: ', out.shape)
         
         return out
@@ -265,7 +263,7 @@ class AltConditional_LSTMDiscriminator(nn.Module):
         
         self.hidden_dim = hidden_dim
 
-        self.lstm = nn.LSTM(3*(2+1), hidden_dim, num_layers, batch_first=True) #input features are axes*(num conds+1)
+        self.lstm = nn.LSTM(3*(1+1), hidden_dim, num_layers, batch_first=True) #input features are axes*(num conds+1)
         self.linear = nn.Sequential(nn.Linear(hidden_dim, 1), nn.Sigmoid()) 
 
     def forward(self, x,init,cond):
@@ -275,9 +273,9 @@ class AltConditional_LSTMDiscriminator(nn.Module):
         x = torch.cat((x,cond),axis=1) #(batch,(numconds+1)*ax,*t)
         x = torch.transpose(x,1,2) #(batch, seq, hidden)
         out, _ = self.lstm(x) #batch, hidden dim, seq
-        # print(out.shape)
-        out = self.linear(out[-1]) #classify on last hidden state
-        # print('disc shape: ',out.shape)
+        #print(out.shape)
+        out = self.linear(out[:,-1,:]) #classify on last hidden state
+        #print('disc shape: ',out.shape)
         return out
 
 
@@ -347,5 +345,30 @@ class Central_Discriminator(nn.Module):
         )
 
     def forward(self, x):
+        #print("CentralDiscShape:", x.shape)
         output = self.model(x)
         return output
+        
+        
+class Central_Discriminator_cond(nn.Module):
+    def __init__(self):
+        super(Central_Discriminator_cond, self).__init__()
+        self.hidden_dim = 512
+        self.num_layers = 1
+        self.lstm = nn.LSTM(1*(1+15), self.hidden_dim, self.num_layers, batch_first=True) #input features are axes*(num conds+joints)
+        #self.drop = nn.Dropout(0.3)
+        self.linear = nn.Sequential(nn.Linear(self.hidden_dim, 1), nn.Sigmoid())
+         
+
+    def forward(self, x,cond):
+        #cond is (batch,numconds, ax, t)
+        #x is (batch, joints, ax, t)
+        x = torch.cat((x,cond),axis=1) #(batch,(numconds+joints),ax,*t)
+        x = x.reshape(x.shape[0],x.shape[1]*x.shape[2], -1) #(batch,(numconds+joints)*ax,t)
+        x = torch.transpose(x,1,2) #(batch, t, (numconds+joints)*ax)
+        out, _ = self.lstm(x) #batch, seq, hidden dim
+        # print(out.shape)
+        out = self.linear(out[:,-1,:]) #classify on last hidden state
+        
+        # print('disc shape: ',out.shape)
+        return out

@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 from glob import glob
+from os import listdir
+from os.path import isfile,join
 
 from copy import deepcopy
 import matplotlib.pyplot as plt
@@ -11,6 +13,7 @@ import scipy
 from matplotlib.backends.backend_pdf import PdfPages
 from scipy.stats import wasserstein_distance
 from scipy.spatial.distance import jensenshannon
+from sklearn.metrics import confusion_matrix,ConfusionMatrixDisplay
 
 import numpy as np
 import pandas as pd
@@ -72,9 +75,9 @@ def anim(x_t,filename):
     stick_lines = [ax.plot([], [], [], 'k-')[0] for _ in stick_defines]
 
     # prepare the axes limits
-    ax.set_xlim((-1.5,1.5))
-    ax.set_ylim((-1.5,1.5)) # note usage of z coordinate
-    ax.set_zlim((-1.5,1.5 ))# note usage of y coordinate
+    ax.set_xlim((-0.75,0.75)) #was 1.5
+    ax.set_ylim((-0.75,0.75)) # note usage of z coordinate
+    ax.set_zlim((-0.75,0.75 ))# note usage of y coordinate
 
     # set point-of-view: specified by (altitude degrees, azimuth degrees)
     ax.view_init(30, 0)
@@ -137,9 +140,10 @@ def get_gait_params(sample):
     side_vec = width_vec#[0,:,:] #(3,150)
 
     step_length = ((sample[3,:,:]-sample[6,:,:])*forward_vec).sum(0) #distance between feet in facing direction
+    arm_pos = ((sample[11,:,:])*forward_vec).sum(0) #forward position of hand
     step_width = ((sample[3,:,:]-sample[6,:,:])*side_vec).sum(0)
 
-    return step_length, step_width
+    return step_length, step_width, arm_pos
 
 def calc_gait(step_length, step_width):
     """Calculate average step length, width, etc."""
@@ -157,10 +161,10 @@ def calc_gait(step_length, step_width):
     #         highind = min(highind+1, len(maxima)-1)
     #     lengths[j] = np.abs(step_length[minima[lowind]]-step_length[maxima[highind]])
 
-    all = [np.abs(step_length[minima[j]]-step_length[maxima[j]]) for j in range(min(len(minima),len(maxima)))]
+    all1 = [np.abs(step_length[minima[j]]-step_length[maxima[j]]) for j in range(min(len(minima),len(maxima)))]
     all2 = [np.abs(step_width[minima2[j]]-step_width[maxima2[j]]) for j in range(min(len(minima2),len(maxima2)))]
-    return np.mean(all),np.std(all),np.mean(all2) #step length, std step length, step with
-    # return lengths, np.std(all),np.mean(all2)
+    return np.mean(all1),np.std(all1),np.mean(all2) #step length, std step length, step with
+    # return lengths, np.std(all1),np.mean(all2)
 
 def calc_variablesteplength(step_length,n_time_steps):
     minima = argrelextrema(np.array(step_length),np.less_equal,order=12)[0]
@@ -263,7 +267,8 @@ def plot_catch22_corr(real_samples, generated_samples, joint_ax1, joint_ax2, sav
     # Plotting multiple heatmap with same axis ration https://stackoverflow.com/a/42712772/4615292
     fig_corr,(ax1,ax2,ax3, axcb) = plt.subplots(1,4, 
             gridspec_kw={'width_ratios':[1,1,1,0.08]})
-    ax1.get_shared_y_axes().join(ax2,ax3)
+    ax1.sharey(ax2)
+    ax2.sharey(ax3)
     #fig_corr_diff = plt.figure()
     #sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag")
     g1 = sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag",cbar=False,ax=ax1)
@@ -299,7 +304,9 @@ def plot_catch22_corr_gait(real_samples, generated_samples, save_dir):
     # Plotting multiple heatmap with same axis ration https://stackoverflow.com/a/42712772/4615292
     fig_corr,(ax1,ax2,ax3, axcb) = plt.subplots(1,4, 
             gridspec_kw={'width_ratios':[1,1,1,0.08]})
-    ax1.get_shared_y_axes().join(ax2,ax3)
+    #ax1.get_shared_y_axes().join(ax2,ax3)
+    ax1.sharey(ax2)
+    ax2.sharey(ax3)
     #fig_corr_diff = plt.figure()
     #sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag")
     g1 = sns.heatmap(corr_diff,vmin=-1, vmax=1, annot=False, cmap="vlag",cbar=False,ax=ax1)
@@ -338,13 +345,24 @@ def get_fake_samples(n_fakes, models_directory, model_basename, config, n_joint)
 
     generated_samples = []# list of [samples][axis][time step] each element is a joint
     
-    # files = [f for f in glob("../Data/Predictions_S*.npy")]
-    # real_samples = get_array4CS(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
-    files = '../Data/data_3d_h36m_gt2.npz'
-    real_samples = get_arrayH36M(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=False)
+    files = [f for f in glob("../Data/Predictions_S*.npy")]
+    files.sort()
+    ################################################################################
+    #Y_true = [1,1,0,1,1,0,0,0,0,1,0,1,0,1,1,1,1,0,0,0,0,1,1,0,0,0,0,0,1,1,0,1,0,1]
+    not3=[1,2,4,5,6,7,8,10,11,12,14,15,16,17,18,19,20,21,22,23,24,25,28,29,30,31,32,33]
+    files = np.array(files)[not3] #for augmentation only
+    #print(files)
+    ##################################################################################
+    
+    real_samples,_ = get_array4CS(files, n_time_steps=config['nsamples'], config=config, window_stride=config['window_stride'], shuffle=True)
+    #files = '../Data/data_3d_h36m_gt2.npz'
+    #real_samples,_ = get_arrayH36M(files, n_time_steps=config['nsamples'], config=config, window_stride=config['window_stride'], shuffle=False)
 
     # shape is [samples][joint][axis][time_steps]
-    cond = np.concatenate((np.expand_dims(real_samples[:n_fakes,-2,:,:],axis=1),np.expand_dims(real_samples[:n_fakes,-1,:,:],axis=1)),axis=1)
+    cond = np.expand_dims(real_samples[:n_fakes,-1,:,:],axis=1) #np.concatenate((#np.expand_dims(real_samples[:n_fakes,-4,:,:],axis=1),
+    #np.expand_dims(real_samples[:n_fakes,-3,:,:],axis=1),
+    #np.expand_dims(real_samples[:n_fakes,-2,:,:],axis=1),
+    #np.expand_dims(real_samples[:n_fakes,-1,:,:],axis=1)),axis=1)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cond = torch.FloatTensor(cond)
 
@@ -360,7 +378,7 @@ def get_fake_samples(n_fakes, models_directory, model_basename, config, n_joint)
     return generated_samples
 
 def experiment_summary(models_directory, model_basename, config, save_dir, summary_path = None):
-
+    
     # experiment parameters
     noise_len=config['noise_len']
     n_time_steps = config['nsamples']
@@ -368,12 +386,28 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     n_axes = config['naxes']
     #gen = LSTMGenerator(latent_dim=noise_len, ts_dim=n_time_steps, hidden_dim=config['lstm_hidden_dim'])
 
+    files = [f for f in glob("../Data/Predictions_S*.npy")]
+    files.sort()
+    ################################################################################
+    #Y_true = [1,1,0,1,1,0,0,0,0,1,0,1,0,1,1,1,1,0,0,0,0,1,1,0,0,0,0,0,1,1,0,1,0,1]
+    not3=[1,2,4,5,6,7,8,10,11,12,14,15,16,17,18,19,20,21,22,23,24,25,28,29,30,31,32,33]
+    files = np.array(files)[not3] #for augmentation only
+    ##################################################################################
+    
+    #files = '../Data/data_3d_h36m_gt2.npz'
+    # TODO : fill fps15 list
+    real_samples, _ = get_array4CS(files, n_time_steps=config['nsamples'], config=config, window_stride=config['window_stride'], shuffle=True)
+    #real_samples,_ = get_arrayH36M(files, n_time_steps=config['nsamples'], config=config, window_stride=config['window_stride'], shuffle=False)
+    # shape is [samples][joint][axis][time_steps]
+    
+#    print(np.reshape(real_samples[:,-2,0,0]>=0.67,[1,-1]).shape)
+    
     # report parameters
-    n_fakes = 4096
+    n_fakes = real_samples.shape[0]
 
     generated_samples = get_fake_samples(n_fakes, models_directory, model_basename, config, n_joints)
 
-    kern = np.hanning(5)   # a Hanning window with width 50
+    kern = np.hanning(10)   # a Hanning window with width 50
     kern /= kern.sum()      # normalize the kernel weights to sum to 1
 
     generated_samples = scipy.ndimage.convolve1d(generated_samples, kern, -1)
@@ -382,14 +416,9 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     # shape is [samples][joint][axis][time_steps]
     print('generated_samples.shape = {}'.format(generated_samples.shape))
     #sys.exit()
-    # files = [f for f in glob("../Data/Predictions_S*.npy")]
-    files = '../Data/data_3d_h36m_gt2.npz'
-    # TODO : fill fps15 list
-    # real_samples = get_array4CS(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=True)
-    real_samples = get_arrayH36M(files, n_time_steps=config['nsamples'], window_stride=config['window_stride'], shuffle=False)
-    # shape is [samples][joint][axis][time_steps]
+
     
-    index=[120,150]
+    index=[i for i in range(0,5760,30)]
     # test = 20
     # while True:
     #     if np.mean(real_samples[test,-2,:,:]) < 0.45:
@@ -404,34 +433,48 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
 
     print(index)
 
-    sl1,sw1 = get_gait_params(real_samples[index[0],:,:,:])
-    sl2,sw2 = get_gait_params(real_samples[index[1],:,:,:])
-
+    sl1,sw1,_ = get_gait_params(real_samples[index[0],:,:,:])
+    sl2,sw2,_ = get_gait_params(real_samples[index[1],:,:,:])
+    print("test1")
     plt.figure()
+    print("test2")
     plt.plot(real_samples[index[0],3,0,:]-real_samples[index[0],6,0,:])
+    print("test3")
     plt.plot(real_samples[index[0],3,1,:]-real_samples[index[0],6,1,:])
     plt.plot(real_samples[index[0],3,2,:]-real_samples[index[0],6,2,:])
 
     plt.legend(['sl1','sl2','sl3'])
     plt.savefig('Gaittest.png')
+    print("test4")
 
 
     print('Creating fake gif...')
-    anim(generated_samples[index[0]:index[0]+1,:,:,:],'{}/fake_0.gif'.format(save_dir))
-    anim(generated_samples[index[1]:index[1]+1,:,:,:],'{}/fake_1.gif'.format(save_dir))
+    #anim(generated_samples[index[0]:index[0]+1,:,:,:],'{}/fake_0.gif'.format(save_dir))
+    #anim(generated_samples[index[1]:index[1]+1,:,:,:],'{}/fake_1.gif'.format(save_dir))
+    for i in range(len(index)):
+    	#anim(generated_samples[index[i]:index[i]+1,:,:,:],'{}/fake_{}.gif'.format(save_dir,i))
+    	anim(real_samples[index[i]:index[i]+1,:,:,:], '{}/real_{}.gif'.format(save_dir,i))
     print('Creating real gif...')
-    anim(real_samples[index[0]:index[0]+1,:,:,:], '{}/real_0.gif'.format(save_dir))
-    anim(real_samples[index[1]:index[1]+1,:,:,:], '{}/real_1.gif'.format(save_dir))
+    #anim(real_samples[index[0]:index[0]+1,:,:,:], '{}/real_0.gif'.format(save_dir))
+    #anim(real_samples[index[1]:index[1]+1,:,:,:], '{}/real_1.gif'.format(save_dir))
     print('done')
 
     generator = get_generators(models_directory, model_basename, config, config['njoints'])
     new_noise = torch.randn((1, config['noise_len'], 1)).float()
     
-    # stepcond = np.ones((1, 3, 150))
+    # take conditions from a random sample time point and extend to all time points
+    
+    #nn = np.random.normal(loc=0.4,scale = 0.1,size=[1,3,n_time_steps])
+    #bb = np.broadcast_to(np.array(0),nn.shape)
     stepcond = np.broadcast_to(real_samples[82:83,-2,:,:], [1,3,n_time_steps])
     veccond = np.broadcast_to(real_samples[82:83,-1,:,0:1], [1,3,n_time_steps])
+    armcond = np.broadcast_to(real_samples[82:83,-3,:,0:1], [1,3,n_time_steps])
+    #timecond = np.broadcast_to(real_samples[82:83,-4,:,0:1], [1,3,n_time_steps])
 
-    cond = np.concatenate((np.expand_dims(stepcond,axis=1),np.expand_dims(veccond,axis=1)),axis=1)
+    cond = np.expand_dims(stepcond,axis=1) #np.concatenate((#np.expand_dims(timecond,axis=1),
+    #np.expand_dims(armcond,axis=1),
+    #np.expand_dims(stepcond,axis=1)#,
+    #np.expand_dims(veccond,axis=1)),axis=1)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cond = torch.FloatTensor(cond)
@@ -462,7 +505,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     gsamples3 = generate_with_cond(init,cond)
 
     gsamples2 = np.concatenate([gsamples,gsamples2,gsamples3],axis=-1)
-    kern = np.hanning(10)   # a Hanning window with width 50
+    kern = np.hanning(5)   # a Hanning window with width 50
     kern /= kern.sum()      # normalize the kernel weights to sum to 1
 
     gsamples = scipy.ndimage.convolve1d(gsamples, kern, -1)
@@ -475,57 +518,166 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
 
     widths = []
     lengths = []
+    lengths_label = []
     stdlengths = []
+    arms = []
+    arms_label = []
+    step_times = []
     #Calculate step length in datasets
+    max_step = 0.0
+    max_i = 0
+    min_step = []
+    min_i = 0
     for i in range(real_samples.shape[0]):
-        step_length, step_width = get_gait_params(real_samples[i,:,:,:])
+        step_length, step_width, arm_pos = get_gait_params(real_samples[i,:,:,:])
 
         _,sl,w = calc_gait(step_length, step_width)
         # lengths.append(l)
         l = calc_variablesteplength(step_length,n_time_steps)
+        a = calc_variablesteplength(arm_pos,n_time_steps)
         for j in l:
             lengths.append(j)
+        for j in a:
+            arms.append(j)
         stdlengths.append(sl)
         widths.append(w)
-
-    step_length, _ = get_gait_params(real_samples[index[0],:,:,:])
-    minima = argrelextrema(np.array(step_length),np.less_equal,order=12)[0]
-    maxima = argrelextrema(np.array(step_length),np.greater_equal,order=12)[0]
-
-    test = np.zeros((len(step_length)))
-    lowind = highind = 0
-    for j in range(len(step_length)):
-        if j >= maxima[highind] and maxima[highind] > minima[lowind]:
-            lowind = min(lowind+1, len(minima)-1)
-        if j >= minima[lowind] and minima[lowind] > maxima[highind]:
-            highind = min(highind+1, len(maxima)-1)
-        test[j] = np.abs(step_length[minima[lowind]]-step_length[maxima[highind]])
-    
-    plt.figure()
-    plt.plot(step_length)
-    plt.plot(real_samples[index[0],-2,-2,:])
-    plt.plot(test)
-    plt.scatter(minima, step_length[minima])
-    plt.scatter(maxima, step_length[maxima])
-    # plt.plot(step_width)
-    
+        lowind = highind = 0
+        minima = argrelextrema(np.array(step_length),np.less_equal,order=12)[0]
+        maxima = argrelextrema(np.array(step_length),np.greater_equal,order=12)[0]
+        for j in range(len(step_length)):
+            if j >= maxima[highind] and maxima[highind] > minima[lowind]:
+                lowind = min(lowind+1, len(minima)-1)
+            if j >= minima[lowind] and minima[lowind] > maxima[highind]:
+                highind = min(highind+1, len(maxima)-1)
+            step_times.append(np.max((maxima[highind],minima[lowind]))-np.min((maxima[highind],minima[lowind])))
+            
+        if np.mean(np.max((maxima[highind],minima[lowind]))-np.min((maxima[highind],minima[lowind]))) > max_step:
+            max_step = np.mean(np.max((maxima[highind],minima[lowind]))-np.min((maxima[highind],minima[lowind])))
+            max_i = i
+        #if np.mean(np.max((maxima[highind],minima[lowind]))-np.min((maxima[highind],minima[lowind]))) < min_step:
+        min_step.append(np.max(np.max((maxima[highind],minima[lowind]))-np.min((maxima[highind],minima[lowind]))))
+            #min_i = i
+            
+    #print('Max,min;',max_step, min_step)
+    bb=np.argsort(min_step)[::-1]
+    print("Animating stuff...")
+    print(bb[-10:])
+    anim(real_samples[bb[-2]:bb[-2]+1,:,:,:],'{}/max_time.gif'.format(save_dir))
+    anim(generated_samples[bb[860]:bb[860]+1,:,:,:],'{}/max_time_fake.gif'.format(save_dir))
+    anim(real_samples[bb[-2]+9:bb[-2]+10,:,:,:],'{}/max_time1.gif'.format(save_dir))
+    anim(generated_samples[bb[975]:bb[975]+1,:,:,:],'{}/max_time_fake1.gif'.format(save_dir))
+    anim(real_samples[bb[-2]+19:bb[-2]+20,:,:,:],'{}/max_time2.gif'.format(save_dir))
+    anim(generated_samples[bb[-850]:bb[-850]+1,:,:,:],'{}/max_time_fake2.gif'.format(save_dir))
+    anim(real_samples[bb[-2]+29:bb[-2]+30,:,:,:],'{}/max_time3.gif'.format(save_dir))
+    anim(generated_samples[bb[-975]:bb[-975]+1,:,:,:],'{}/max_time_fake3.gif'.format(save_dir))
+    #-550, -975
     widths_fake = []
     lengths_fake = []
+    lengths_fake_label = []
     stdlengths_fake = []
+    arms_fake = []
+    arms_fake_label = []
+    step_times_fake = []
     #Calculate step length in datasets
     for i in range(generated_samples.shape[0]):
-        step_length, step_width = get_gait_params(generated_samples[i,:,:,:])
+        step_length, step_width, arm_pos = get_gait_params(generated_samples[i,:,:,:])
 
         _,sl,w = calc_gait(step_length, step_width)
         # lengths_fake.append(l)
         l = calc_variablesteplength(step_length,n_time_steps)
+        a = calc_variablesteplength(arm_pos,n_time_steps)
         for j in l:
             lengths_fake.append(j)
+        for j in a:
+            arms_fake.append(j)
         stdlengths_fake.append(sl)
         widths_fake.append(w)
+        lowind = highind = 0
+        minima = argrelextrema(np.array(step_length),np.less_equal,order=12)[0]
+        maxima = argrelextrema(np.array(step_length),np.greater_equal,order=12)[0]
+        for j in range(len(step_length)):
+            if j >= maxima[highind] and maxima[highind] > minima[lowind]:
+                lowind = min(lowind+1, len(minima)-1)
+            if j >= minima[lowind] and minima[lowind] > maxima[highind]:
+                highind = min(highind+1, len(maxima)-1)
+            step_times_fake.append(np.max((maxima[highind],minima[lowind]))-np.min((maxima[highind],minima[lowind])))
 
-    sl1, sw1 = get_gait_params(generated_samples[index[0],:,:,:])
-    sl2, sw2 = get_gait_params(generated_samples[index[1],:,:,:])
+    sl1, sw1,_ = get_gait_params(generated_samples[index[0],:,:,:])
+    sl2, sw2,_ = get_gait_params(generated_samples[index[1],:,:,:])
+    
+    print(len(lengths),len(lengths_fake))
+
+	#discretize step lengths
+    discrete_steps = config['discrete_steps'] # Discretize into 3 values
+    divisions = [i/float(discrete_steps) for i in range(1,int(discrete_steps))]
+    templengths = lengths
+    threshes = np.quantile(templengths,divisions)
+    for i in lengths:
+        j = discrete_steps-2
+        while j >=0:
+            if i > threshes[int(j)]:
+                lengths_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+                j=-10
+            j=j-1
+            if j == -1:
+                lengths_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+        #if i > threshes[1]:
+        #    lengths_label.append(1.0)
+        #elif i > threshes[0]:
+        #    lengths_label.append(0.66666)
+        #else:
+        #    lengths_label.append(0.33333)
+    templengths = arms
+    threshes = np.quantile(templengths,divisions)
+    for i in arms:
+        j = discrete_steps-2
+        while j >=0:
+            if i > threshes[int(j)]:
+                arms_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+                j=-10
+            j=j-1
+            if j == -1:
+                arms_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+        #if i > threshes[1]:
+        #    arms_label.append(1.0)
+        #elif i > threshes[0]:
+        #    arms_label.append(0.66666)
+        #else:
+        #    arms_label.append(0.33333)
+    templengths = lengths_fake        
+    threshes = np.quantile(templengths,divisions)
+    for i in lengths_fake:
+        j = discrete_steps-2
+        while j >=0:
+            if i > threshes[int(j)]:
+                lengths_fake_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+                j=-10
+            j=j-1
+            if j == -1:
+                lengths_fake_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+        #if i > threshes[1]:
+        #    lengths_fake_label.append(1.0)
+        #elif i > threshes[0]:
+        #    lengths_fake_label.append(0.66666)
+        #else:
+        #    lengths_fake_label.append(0.33333)
+    templengths = arms_fake
+    threshes = np.quantile(templengths,divisions)
+    for i in arms_fake:
+        j = discrete_steps-2
+        while j >=0:
+            if i > threshes[int(j)]:
+                arms_fake_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+                j=-10
+            j=j-1
+            if j == -1:
+                arms_fake_label.append(1.0+(j-(discrete_steps-2.))/discrete_steps)
+        #if i > threshes[1]:
+        #    arms_fake_label.append(1.0)
+        #elif i > threshes[0]:
+        #    arms_fake_label.append(0.66666)
+        #else:
+        #    arms_fake_label.append(0.33333)
 
     #PLOR HISTOGRAMS PER CLASS
     num_classes = 3
@@ -536,30 +688,116 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     # plt.plot(step_width)
     plt.legend(['Real Step', 'Label', 'Calculated Length'])
     plt.savefig('{}/steplength.png'.format(save_dir))
+    """
+    def plot_stuff(quant, quantlabel,fakequant,quantlabelfake,name):
+        plt.figure()
+        q1 = np.array(quant)
+        q1idx = [i>0.9 for i in np.array(quantlabel)]
+        q1 = q1[q1idx]
+        q2 = np.array(fakequant)
+        q2idx = [i>0.9 for i in np.array(quantlabel)]
+        q2 = q2[q2idx]
+        plt.hist(q1,bins=np.arange(np.min([np.min(q2),np.min(q1)]),np.max([np.max(q2),np.max(q1)]),(np.min([np.min(q2),np.min(q1)])-np.max([np.max(q2),np.max(q1)]))/-100.),alpha=0.3)
+        plt.hist(q2,bins=np.arange(np.min([np.min(q2),np.min(q1)]),np.max([np.max(q2),np.max(q1)]),(np.min([np.min(q2),np.min(q1)])-np.max([np.max(q2),np.max(q1)]))/-100.),alpha=0.3)
+        plt.legend(['Real','Fake'])
+        plt.title(name+' label1')
+        plt.savefig('{}/{}hist1.png'.format(save_dir,name))
+        print('WS lengths: ', wasserstein_distance(q1, q2))
+        #print('JS:', jensenshannon(q1/np.sum(q1),q2/np.sum(q2)))
+        plt.figure()
+        q1 = np.array(quant)
+        q1idx =[(i<0.9) & (i>0.5) for i in np.array(quantlabel)]
+        q1 = q1[q1idx]
+        q2 = np.array(fakequant)
+        q2idx = [(i<0.9) & (i>0.5) for i in np.array(quantlabel)]
+        q2 = q2[q2idx]
+        plt.hist(q1,bins=np.arange(np.min([np.min(q2),np.min(q1)]),np.max([np.max(q2),np.max(q1)]),(np.min([np.min(q2),np.min(q1)])-np.max([np.max(q2),np.max(q1)]))/-100.),alpha=0.3)
+        plt.hist(q2,bins=np.arange(np.min([np.min(q2),np.min(q1)]),np.max([np.max(q2),np.max(q1)]),(np.min([np.min(q2),np.min(q1)])-np.max([np.max(q2),np.max(q1)]))/-100.),alpha=0.3)
+        plt.legend(['Real','Fake'])
+        plt.title(name+' label2')
+        plt.savefig('{}/{}hist2.png'.format(save_dir,name))
+        print('WS lengths: ', wasserstein_distance(q1, q2))
+        #print('JS:', jensenshannon(q1/np.sum(q1),q2/np.sum(q2)))
+        plt.figure()
+        q1 = np.array(quant)
+        q1idx=[i<0.5 for i in np.array(quantlabel)]
+        q1=q1[q1idx]
+        q2 = np.array(fakequant)
+        q2idx=[i<0.5 for i in np.array(quantlabel)]
+        q2=q2[q2idx]
+        plt.hist(q1,bins=np.arange(np.min([np.min(q2),np.min(q1)]),np.max([np.max(q2),np.max(q1)]),(np.min([np.min(q2),np.min(q1)])-np.max([np.max(q2),np.max(q1)]))/-100.),alpha=0.3)
+        plt.hist(q2,bins=np.arange(np.min([np.min(q2),np.min(q1)]),np.max([np.max(q2),np.max(q1)]),(np.min([np.min(q2),np.min(q1)])-np.max([np.max(q2),np.max(q1)]))/-100.),alpha=0.3)
+        plt.legend(['Real','Fake'])
+        plt.title(name+' label3')
+        plt.savefig('{}/{}hist3.png'.format(save_dir,name))
+        print('WS lengths: ', wasserstein_distance(q1, q2))
+        #print('JS:', jensenshannon(q1/np.sum(q1),q2/np.sum(q2)))
+        """
+    
+    #length confusion matrix
+    cml = confusion_matrix(np.round(np.array(lengths_label)*discrete_steps),np.round(np.array(lengths_fake_label)*discrete_steps),normalize='all')
+    cma = confusion_matrix(np.round(np.array(arms_label)*discrete_steps),np.round(np.array(arms_fake_label)*discrete_steps),normalize='all')
     
     plt.figure()
-    plt.hist(lengths,bins=np.arange(0,1.5,1.5/75.),alpha=0.3)
-    plt.hist(lengths_fake,bins=np.arange(0,1.5,1.5/75.),alpha=0.3)
-    plt.legend(['Real','Fake'])
-    plt.savefig('{}/steplengthhist.png'.format(save_dir))
-    print('WS lengths: ', wasserstein_distance(lengths, lengths_fake))
-    print('JS:', jensenshannon(lengths[:4096]/np.sum(lengths[:4096]),lengths_fake[:4096]/np.sum(lengths_fake[:4096])))
+    disp = ConfusionMatrixDisplay(confusion_matrix=cml)
+    disp.plot()
+    plt.show()
+    plt.savefig('{}/cml.png'.format(save_dir))
+    
+    plt.figure()
+    disp = ConfusionMatrixDisplay(confusion_matrix=cma)
+    disp.plot()
+    plt.show()
+    plt.savefig('{}/cma.png'.format(save_dir))
+    
+    #plot_stuff(lengths,lengths_label,lengths_fake,lengths_fake_label,'step_lengths')
+    #plot_stuff(arms,arms_label,arms_fake,arms_fake_label,'armswing_lengths')
 
     plt.figure()
-    plt.hist(widths,bins=np.arange(0,1.5,1.5/75.),alpha=0.3)
-    plt.hist(widths_fake,bins=np.arange(0,1.5,1.5/75.),alpha=0.3)
+    plt.hist(lengths,bins=np.arange(0,0.75,0.75/75.),alpha=0.3)
+    plt.hist(lengths_fake,bins=np.arange(0,0.75,0.75/75.),alpha=0.3)
+    plt.legend(['Real','Fake'])
+    plt.savefig('{}/steplengthhist.png'.format(save_dir))
+    print('Step Length')
+    print('WS lengths: ', wasserstein_distance(lengths, lengths_fake))
+    print('JS:', jensenshannon(lengths[:n_fakes]/np.sum(lengths[:n_fakes]),lengths_fake[:n_fakes]/np.sum(lengths_fake[:n_fakes])))
+
+    plt.figure()
+    plt.hist(arms,bins=np.arange(0,0.5,0.5/75.),alpha=0.3)
+    plt.hist(arms_fake,bins=np.arange(0,0.5,0.5/75.),alpha=0.3)
+    plt.legend(['Real','Fake'])
+    plt.savefig('{}/armswinghist.png'.format(save_dir))
+    print('Arm Swing')
+    print('WS lengths: ', wasserstein_distance(arms, arms_fake))
+    print('JS:', jensenshannon(arms[:n_fakes]/np.sum(arms[:n_fakes]),arms_fake[:n_fakes]/np.sum(arms_fake[:n_fakes])))
+
+    plt.figure()
+    plt.hist(step_times,alpha=0.3)
+    plt.hist(step_times_fake,alpha=0.3)
+    plt.legend(['Real','Fake'])
+    plt.savefig('{}/steptimeshist.png'.format(save_dir))
+    print('Cadence')
+    print('WS lengths: ', wasserstein_distance(step_times, step_times_fake))
+    print('JS:', jensenshannon(lengths[:n_fakes]/np.sum(lengths[:n_fakes]),lengths_fake[:n_fakes]/np.sum(lengths_fake[:n_fakes])))
+
+
+    plt.figure()
+    plt.hist(widths,bins=np.arange(0,0.5,0.5/75.),alpha=0.3)
+    plt.hist(widths_fake,bins=np.arange(0,0.5,0.5/75.),alpha=0.3)
     plt.legend(['Real','Fake'])
     plt.savefig('{}/stepwidthhist.png'.format(save_dir))
+    print('Step Width')
     print('WS widths: ', wasserstein_distance(widths, widths_fake))
-    print('JS:', jensenshannon(widths[:4096]/np.sum(widths[:4096]),widths_fake[:4096]/np.sum(widths_fake[:4096])))
+    print('JS:', jensenshannon(widths[:n_fakes]/np.sum(widths[:n_fakes]),widths_fake[:n_fakes]/np.sum(widths_fake[:n_fakes])))
 
     plt.figure()
     plt.hist(stdlengths,bins=np.arange(0,0.5,0.5/75.),alpha=0.3)
     plt.hist(stdlengths_fake,bins=np.arange(0,0.5,0.5/75.),alpha=0.3)
     plt.legend(['Real','Fake'])
     plt.savefig('{}/steplengthstdhist.png'.format(save_dir))
+    print('Step Length Var')
     print('WS stds: ', wasserstein_distance(stdlengths, stdlengths_fake))
-    print('JS:', jensenshannon(stdlengths[:4096]/np.sum(stdlengths[:4096]),stdlengths_fake[:4096]/np.sum(stdlengths_fake[:4096])))
+    print('JS:', jensenshannon(stdlengths[:n_fakes]/np.sum(stdlengths[:n_fakes]),stdlengths_fake[:n_fakes]/np.sum(stdlengths_fake[:n_fakes])))
 
     print('Median real lengths: ', np.median(lengths))
     print('Median fake lengths: ', np.median(lengths_fake))
@@ -572,6 +810,53 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     plt.plot(generated_samples[index[0],3,2,:]-generated_samples[index[0],6,2,:])
     plt.legend(legendtext)
     plt.savefig('{}/Gaittestfake.png'.format(save_dir))
+    
+    
+    #Try a hist fit to a lot of step data
+    from scipy.stats import norm,skewnorm
+    from scipy import stats, optimize
+    def peak(x,A,a,loc,scale):
+    	return A*stats.skewnorm.pdf(x,a=a,loc=loc,scale=scale)
+    	
+    def model(x,A1,a1,loc1,scale1,A2,a2,loc2,scale2):
+    	return peak(x,A1,a1,loc1,scale1)+peak(x,A2,a2,loc2,scale2)
+    	
+    p0=(1.0,1.0,10.,1.,0.2,1.0,20.,1.)
+    
+    def fit_param(real_dist, fake_dist,name):
+        plt.figure()
+        n,bins,patches = plt.hist(fake_dist,bins=np.arange(0.,1.1*np.max(fake_dist),1.1*np.max(fake_dist)/75.),density=True, alpha=0.3)
+        #plt.hist(real_dist,bins=np.arange(0.,1.1*np.max(fake_dist),1.1*np.max(fake_dist)/75.),density=True, alpha=0.3)
+        popt,pcov = optimize.curve_fit(
+        model,bins[:-1], n, p0,
+        bounds = [(0,0,8,0,0,0,18,0),(1000,1000,12,1000,1000,1000,22,1000)])
+        yhat = model(np.linspace(0.,1.1*np.max(fake_dist),75), *popt)
+        plt.grid(True)
+        plt.plot(np.linspace(0.,1.1*np.max(fake_dist),75),yhat,'r',linewidth=5)
+        plt.show()
+        plt.plot(np.linspace(0.,1.1*np.max(fake_dist),75),peak(np.linspace(0.,1.1*np.max(fake_dist),75), popt[0],popt[1],popt[2],popt[3]),'b--',linewidth=3)
+        plt.plot(np.linspace(0.,1.1*np.max(fake_dist),75),peak(np.linspace(0.,1.1*np.max(fake_dist),75), popt[4],popt[5],popt[6],popt[7]),'g--',linewidth=3)
+        plt.title('Step time histogram of PD dataset')
+        plt.legend(['Bimodal Gaussian','Peak 1', 'Peak 2'])
+        plt.savefig('{}/testfit{}.png'.format(save_dir,name))
+    
+        plt.figure()
+        n,bins,patches = plt.hist(fake_dist,bins=np.arange(0.,1.1*np.max(fake_dist),1.1*np.max(fake_dist)/75.),density=True, alpha=0.3)
+        plt.hist(real_dist,bins=np.arange(0.,1.1*np.max(fake_dist),2*np.max(fake_dist)/75.),density=True, alpha=0.3)
+        (a,l,s) = skewnorm.fit(fake_dist)
+        (a2,l2,s2) = skewnorm.fit(real_dist)
+        plt.grid(True)
+        test = skewnorm.pdf(np.linspace(0.,1.1*np.max(fake_dist),75),a,l,s)
+        test2 = skewnorm.pdf(np.linspace(0.,1.1*np.max(fake_dist),75),a2,l2,s2)
+        plt.plot(np.linspace(0.,1.1*np.max(fake_dist),75),test,'r--')
+        plt.plot(np.linspace(0.,1.1*np.max(fake_dist),75),test2,'g--')
+        plt.show()
+        plt.title('Real: {:.2f},{:.2f},{:.2f}. Fake: {:.2f},{:.2f},{:.2f}'.format(a,l,s,a2,l2,s2))
+        plt.savefig('{}/testskewfit{}.png'.format(save_dir,name))
+
+    #fit_param(widths,widths_fake,'step')
+    #fit_param(arms,arms_fake,'arms')
+    #fit_param(step_times,step_times_fake,'cadence')    
 
     # fake
     fake_joint_figs = []
@@ -584,8 +869,35 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
 
     # Correlation of gait parameters
     corr_results, corr_mae = plot_catch22_corr_gait(real_samples, generated_samples, save_dir) ###################################################################################################
+    #Catch22 vs gait param correlations
+    c22 = np.zeros((real_samples.shape[0],n_joints,3,22))
+    g22 = np.zeros((real_samples.shape[0],1))
 
-    # Correlation
+    for i in range(real_samples.shape[0]):
+        sl,sw,_ = get_gait_params(real_samples[i,:,:,:])
+        g22[i],_,_ = calc_gait(sl,sw) #mean step length for sample i
+        for joint_i in range(1, n_joints):
+            for axis_i in range(n_axes):
+                c22[i,joint_i,axis_i,:] = pycatch22.catch22_all(real_samples[i,joint_i,axis_i,:])['values']
+    #print(np.corrcoef(c22[:,1,0,:].T,g22.T))
+    #print(np.corrcoef(c22[:,1,0,:].T,g22.T).shape)
+    
+    for i in range(1,n_joints):
+        test = np.corrcoef(np.mean(c22[:,i,:,:],axis=1).T,g22.T)
+        plt.figure()
+        sns.heatmap(test[:-1,-1:],vmin=-1, vmax=1, cmap="vlag")
+        plt.show()
+        plt.savefig('{}/gaitcorr_joint{}.png'.format(save_dir,i))
+        plt.close()
+        #test2x = np.corrcoef(c22[:,i,0,:].T,g22.T)
+        #test2y = np.corrcoef(c22[:,i,1,:].T,g22.T)
+        #test2z = np.corrcoef(c22[:,i,2,:].T,g22.T)
+        #print('Strongest correlations, joint{}: '.format(i),np.argmax(test2x[:-1,-1]),np.max(test2x[:-1,-1]))
+        #print('Strongest correlations, joint{}: '.format(i),np.argmax(test2y[:-1,-1]),np.max(test2y[:-1,-1]))
+        #print('Strongest correlations, joint{}: '.format(i),np.argmax(test2z[:-1,-1]),np.max(test2z[:-1,-1]))    
+    
+    
+    # Pair-wise catch22 correlations (Real vs Fake)
     print(f'real_samples.shape : {real_samples.shape}')
     print(f'generated_samples.shape : {generated_samples.shape}')
     corr_maes = []
@@ -595,6 +907,8 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
                 for axis_j in range(axis_i, n_axes):
                     corr_results, corr_mae = plot_catch22_corr(real_samples, generated_samples, (joint_i,axis_i), (joint_j,axis_j), save_dir) ###################################################################################################
                     corr_maes.append(corr_mae)
+                    
+     
 
 
 
@@ -606,7 +920,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
         real_joint_figs.append(fig_reals)
     #fig_reals = plot_real_joint(real_samples[:, 0, :, :], n_groups, n_time_steps, save_dir)
 
-    # Summary image
+     # Summary image
     fig_summary = plt.figure(figsize=(10,7))
     n_summary_rows = 1
     n_summary_columns = 2
@@ -614,18 +928,20 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     plt.hist(corr_maes)
     plt.xlabel('MAE')
     plt.ylabel('Count')
-    plt.title('MAE of catch-22 corrs')
+    plt.title('MAE of catch-22 corrs') 
     
-    # img_catch22_corr = cv2.imread(corr_results['path_corr'])
+     # img_catch22_corr = cv2.imread(corr_results['path_corr'])
     # plt.imshow(img_catch22_corr)
     fig_summary.add_subplot(n_summary_rows, n_summary_columns, 2)
     plt.boxplot(corr_maes)
+    plt.ylim([0,0.75])
     plt.title('Summary - MAE of corrs')
     plt.ylabel('MAE of catch-22 corrs')
     # img_fakes = cv2.imread(fake_joint_paths[0])
     # plt.imshow(img_fakes)
-    plt.savefig('{}/summary_fig.png'.format(save_dir))
-
+    plt.savefig('{}/summary_fig.png'.format(save_dir)) 
+    print(np.mean(corr_maes))
+    
     # Saving metrics
     # np.savez(f'{save_dir}/metrics.npz', corr_mae_0_0_0_1=corr_results['corr_mae_0_0_0_1'])
 
@@ -638,7 +954,7 @@ def experiment_summary(models_directory, model_basename, config, save_dir, summa
     #         fig.savefig(p, format='pdf')
     #     p.close()
     plt.close('all')
-
+    
     print(config)
     with open(save_dir+'/params.txt', 'w') as f:
         print(config, file=f)

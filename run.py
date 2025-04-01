@@ -20,6 +20,7 @@ parser.add_argument('--window_stride', type=int, default=1)
 parser.add_argument('--save_dir', type=str, default='../Results/Models/')
 parser.add_argument('--runrange', action='store_true')
 parser.add_argument('--multirun', action='store_true')
+parser.add_argument('--discrete_steps', type=int, default=3)
 # TODO: #Add options for multi run, or range of parameters
 
 n_joints = parser.parse_args().njoints
@@ -37,6 +38,7 @@ window_stride = parser.parse_args().window_stride
 save_dir = parser.parse_args().save_dir
 runrange = parser.parse_args().runrange
 multirun = parser.parse_args().multirun
+discrete_steps = parser.parse_args().discrete_steps
 
 config = vars(parser.parse_args())
 models_directory = Path(save_dir)
@@ -57,7 +59,8 @@ if multirun:
     run_with_random(config, nruns=25, offset=25)
     raise SystemExit(0)
 
-COSCIGAN(n_joints,
+COSCIGAN(config,
+        n_joints,
         num_epochs,
         batch_size,
         n_samples,
