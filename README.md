@@ -1,79 +1,89 @@
-# parkinson_avatar
-Generating avatar with parkinson-related movements
+# PDAvatar
 
-## Environment
-* pytorch
-* pycatch22 (install with `conda install -c conda-forge pycatch22`)
+PDAvatar generates synthetic 3D skeletal motion sequences from Parkinson’s disease gait recordings using a conditional COSCI-GAN (Coordinated Signals GAN). Each of the 15 joints has an LSTM-based generator and local discriminator. A shared noise vector and a central discriminator coordinate motion across joints. The current training configuration conditions generation on the body's forward-facing direction.
 
-## Data
+## Installation
 
-### raw data
-Should be in put in `../Dataset/parkinson/outputs_finetuned/`
-
-
-There is a file for each subject with format name `Predictions_S??.npy`. Each file is an numpy array with a shape of [N, joint, axis], where
-
-* N : # of time step
-* joint : one of 15 joint of human body in 3D spaces (see below for name mapping)
-* axis : 3D axis corresponding to space dimension (TODO what is the mapping?)
-
-3D poses are relative to the pelvis joint. (Pelvice joint is always zero).
-
-15 Human Joints:
-* 0: pelvis
-* 1: right hip
-* 2:right knee
-* 3: right ankle
-* 4:left hip
-* 5: left knee
-* 6:left ankle
-* 7:neck
-* 8:head
-* 9: right shoulder
-* 10: right elbow
-* 11:right hand
-* 12:left shoulder
-* 13: left elbow
-* 14: left hand(base)
-
-### Sampling rates
-
-* S01,S28,S29,S31 (and S02? TBC) are 30 fps
-* Others are 15 fps
-
-## Commands
-
-### Test command
-
-```
-python run.py --dataset data_frame_sine_normal
+```bash
+git clone https://github.com/robbergen/PDAvatar.git
+cd PDAvatar
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\Activate.ps1
+python -m pip install torch torchvision numpy pandas scipy matplotlib seaborn scikit-learn opencv-python pycatch22 tqdm pillow
 ```
 
-### 3d keypoints generation
+Training automatically selects CUDA when available, otherwise CPU. For GPU training, install a compatible PyTorch/torchvision build.
 
-First create the dataset, the following command with create a dataset named `right_hand_15fps` which contains only one joint (right hand) from the files at 15 fps
+## Input data
 
-```
-python process_keypoints.py
-```
+Place the subject recordings in `../Data/` relative to the repository root:
 
-Then, run the training command
-```
-python run.py
-```
-
-To run multiple training with different parameters, run the following command
-```
-python multirun.py 
+```text
+Data/
+  Predictions_S01.npy
+  Predictions_S02.npy
+  ...
+PDAvatar/
+  run.py
+  ...
 ```
 
-## TODOs
+Each NumPy file contains one recording with shape `(T, 15, 3)`, where `T` is the number of frames and the final dimension contains the three spatial coordinates. The expected joint ordering is:
 
-### Easier
-- [ ] Implement a configuration file for the parameters
-- [ ] `report.py` Catch22 all channels (currently only channel 0 & 1)
+| Indices | Joints (in order) |
+| --- | --- |
+| 0 | Pelvis |
+| 1–3 | Right hip, knee, ankle |
+| 4–6 | Left hip, knee, ankle |
+| 7–8 | Neck, head |
+| 9–11 | Right shoulder, elbow, hand |
+| 12–14 | Left shoulder, elbow, hand |
 
+`process_keypoints.py` downsamples designated 30 fps recordings (S01, S02, S28, S29, S31) to 15 fps, centers coordinates on the pelvis, normalizes by pelvis-to-right-shoulder distance, and extracts sliding windows. It also computes gait-related features.
 
-### Harder
-- [ ] Make cosci-GAN conditional
-- [ ] one generator to produce the 3 space channel (i.e. Gen output is the X, Y Z of a joint)
+The resulting training array has shape `(N, 18, 3, L)`, where `N` is the number of windows and `L` is the window length. Channels 0–14 contain joints; channels 15–17 contain discretized arm-swing amplitude, discretized step length, and the forward-facing vector, respectively. Generated motion has shape `(N, 15, 3, L)`.
+
+**Using your own data:** `cg.py` and `report.py` contain hard-coded subject-selection indices for the original dataset. The current selection requires at least 34 matching files before filtering. Update the `not3` selection in both scripts and the 30 fps filename list in `process_keypoints.py` to match your dataset. The report also uses fixed window indices up to 5730; adjust these for smaller datasets.
+
+## Training and evaluation
+
+From the repository root:
+
+```bash
+python run.py --help
+python run.py --nepochs 2 --batch_size 128 --nsamples 150 --window_stride 1 --save_dir ../Results/Models/
+```
+
+Preprocessing, training and evaluation are called automatically by `run.py`. The default window is 150 frames (10 seconds at 15 fps). For a longer experiment, increase `--nepochs`.
+
+| Argument | Default | Description |
+| --- | --- | --- |
+| `--nepochs` | 2 | Training epochs |
+| `--batch_size` | 128 | Batch size |
+| `--nsamples` | 150 | Frames per window |
+| `--window_stride` | 1 | Sliding-window stride (frames) |
+| `--noise_len` | 32 | Latent noise dimension |
+| `--gamma` | 0.5 | Central discriminator loss weight |
+| `--glr`, `--dlr`, `--cdlr` | 0.001 | Generator, local and central discriminator learning rates |
+| `--discrete_steps` | 3 | Number of gait-feature quantile bins |
+
+Keep `--njoints 15` and `--naxes 3` for the current skeleton implementation. Use a new `--save_dir` for independent runs; existing per-joint checkpoints may be loaded automatically.
+
+## Outputs
+
+The output directory contains PyTorch checkpoints (`test_Generator_*.pt`, `test_Discriminator_*.pt`, `test_CentralDiscriminator.pt`) and, when reporting completes, gait and time-series comparison figures, skeletal GIF animations, `summary_fig.png`, and `params.txt`.
+
+`report.py` provides `get_fake_samples()` for generating synthetic joint trajectories from saved generators and real-data conditioning inputs. The current pipeline evaluates generated samples in memory; it does not automatically export them as NumPy files. PDF export is currently disabled in the source.
+
+## Code structure
+
+| File | Purpose |
+| --- | --- |
+| `run.py` | Command-line entry point for training and evaluation |
+| `process_keypoints.py` | Data loading, normalization, windowing and gait features |
+| `cg.py` | COSCI-GAN training and checkpointing |
+| `models/gan3D/gan_conv.py` | Generator and discriminator architectures |
+| `report.py` | Synthetic sample generation, gait metrics and visualizations |
+| `multirun.py` | Experimental hyperparameter sweeps (`--runrange`, `--multirun`); requires updates to match the current training function signature |
+
+This is research software for synthetic motion generation, not a clinically validated diagnostic or simulation tool.
