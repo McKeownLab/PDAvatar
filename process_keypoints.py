@@ -47,7 +47,6 @@ FPS30_FILES = [f'Predictions_{i}.npy' for i in ('S01','S02','S28','S29','S31')]
 
 def get_array4CS(files, n_time_steps, config, window_stride=1, shuffle=True):
     """Returns a numpy array format : [sample][joint][axis][time_step]"""
-    # TODO : implement shuffle
     all_sd3 = []
     i=-1
     for f in files:
@@ -179,7 +178,7 @@ def get_arrayH36M(filename, n_time_steps, config, window_stride=150, shuffle=Tru
         #print(subject)
         for cam in range(3):
             s3d = dat[subject]['Walking'][cam]
-            s3d[:,:,0] = s3d[:,:,0]-np.expand_dims(s3d[:,0,0],axis=-1) #Center coordinate system on hip on average (or at all times?)
+            s3d[:,:,0] = s3d[:,:,0]-np.expand_dims(s3d[:,0,0],axis=-1) #Center coordinate system on hip
             s3d[:,:,1] = s3d[:,:,1]-np.expand_dims(s3d[:,0,1],axis=-1)
             s3d[:,:,2] = s3d[:,:,2]-np.expand_dims(s3d[:,0,2],axis=-1)
 
