@@ -69,7 +69,7 @@ def get_array4CS(files, n_time_steps, config, window_stride=1, shuffle=True):
         #report.anim(np.expand_dims(s3d,axis=0),'fullvideo'+str(i)+'.gif')
         
        
-        s3d[:,0,:] = s3d[:,0,:]-np.expand_dims(s3d[0,0,:],axis=0) #Center coordinate system on hip on average (or at all times?)
+        s3d[:,0,:] = s3d[:,0,:]-np.expand_dims(s3d[0,0,:],axis=0) #Center coordinate system on hip
         s3d[:,1,:] = s3d[:,1,:]-np.expand_dims(s3d[0,1,:],axis=0)
         s3d[:,2,:] = s3d[:,2,:]-np.expand_dims(s3d[0,2,:],axis=0)
         s3d_sliding = [s3d[:,:,i:i+n_time_steps] for i in range(0,s3d.shape[2]-n_time_steps+1,window_stride)]
